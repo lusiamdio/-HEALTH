@@ -57,6 +57,7 @@ import {
 import { COUNTRIES_CONFIG, AFRICAN_LANGUAGES } from '../data/mockData';
 import { UserAccount } from '../data/userProfileStore';
 import { SafeImage } from './common/SafeImage';
+import { PWAInstallButton } from './common/PWAInstallButton';
 
 export type ActivePage =
   | 'workspace'
@@ -722,6 +723,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 <Settings className="w-4 h-4 text-slate-500 group-hover:text-white transition shrink-0" />
               </div>
 
+              <PWAInstallButton />
+
               {/* Sign Out to Terminal Button */}
               <button
                 type="button"
@@ -735,6 +738,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
             </div>
           ) : (
             <div className="flex flex-col items-center gap-2">
+              <PWAInstallButton compact />
               <button
                 type="button"
                 onClick={onLogout}

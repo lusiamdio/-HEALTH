@@ -23,6 +23,7 @@ import {
   subscribeToStore,
   type SyncAuditRecord,
 } from '../data/clinicalDataStore';
+import { Dhis2GatewayPanel } from './Dhis2GatewayPanel';
 
 export type { SyncAuditRecord };
 
@@ -195,6 +196,9 @@ export const OfflineSyncAuditModal: React.FC<OfflineSyncAuditModalProps> = ({
             <span className="text-[10px] text-blue-300 block">Idempotent push/pull</span>
           </div>
         </div>
+
+        {/* DHIS2 National Interoperability Gateway */}
+        <Dhis2GatewayPanel />
 
         {/* Filter and Search Bar */}
         <div className="p-4 bg-slate-900/50 border-b border-slate-800 flex flex-col sm:flex-row items-center justify-between gap-3">

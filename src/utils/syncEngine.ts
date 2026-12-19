@@ -414,3 +414,151 @@ export async function flushSyncOutbox(options: {
     };
   }
 }
+
+// --- DHIS2 Interoperability Client Helpers ---
+export type Dhis2MetadataResource = 'organisationUnits' | 'dataElements' | 'dataSets' | 'programs';
+
+export interface Dhis2StatusResponse {
+  ok: boolean;
+  configured: boolean;
+  mode: 'live' | 'preview';
+  host: string | null;
+  message?: string;
+  systemInfo?: { version?: string | null; systemName?: string | null; serverDate?: string | null };
+  error?: string;
+}
+
+export interface Dhis2MetadataItem {
+  id: string;
+  code?: string;
+  displayName: string;
+}
+
+export async function fetchDhis2Status(probe = false): Promise<Dhis2StatusResponse> {
+  const res = await fetch(`/api/dhis2/status${probe ? '?probe=true' : ''}`);
+  return (await res.json()) as Dhis2StatusResponse;
+}
+
+export async function fetchDhis2Metadata(
+  resource: Dhis2MetadataResource,
+  search = ''
+): Promise<{ ok: boolean; mode: 'live' | 'preview'; items: Dhis2MetadataItem[]; error?: string }> {
+  const params = new URLSearchParams({ resource });
+  if (search.trim()) params.set('search', search.trim());
+  const res = await fetch(`/api/dhis2/metadata?${params.toString()}`);
+  return (await res.json()) as {
+    ok: boolean;
+    mode: 'live' | 'preview';
+    items: Dhis2MetadataItem[];
+    error?: string;
+  };
+}
+
+export async function pushDhis2DataValueSet(input: {
+  dataSet: string;
+  period: string;
+  orgUnit: string;
+  dataValues: Array<{ dataElement: string; categoryOptionCombo?: string; value: string }>;
+  operatorLabel?: string;
+}): Promise<{
+  ok: boolean;
+  mode?: 'live' | 'preview';
+  sha256Hash?: string;
+  summary?: unknown;
+  error?: string;
+}> {
+  const res = await fetch('/api/dhis2/data-value-sets', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(input),
+  });
+  const data = await res.json();
+  if (data?.ok) {
+    const serialized = JSON.stringify(input.dataValues);
+    const byteSize = new TextEncoder().encode(serialized).length;
+    const sha256Hash = data.sha256Hash || (await computeSha256Hex(serialized));
+    addSyncAuditLog({
+      batchId: `DHIS2-DVS-${input.period}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`,
+      timestamp: new Date().toISOString().replace('T', ' ').slice(0, 19) + ' UTC',
+      recordCount: input.dataValues.length,
+      fileSizeBytes: byteSize,
+      formattedSize: formatByteSize(byteSize),
+      sha256Hash,
+      hashStatus: 'VERIFIED',
+      destinationNode:
+        data.mode === 'live'
+          ? `DHIS2 Live /api/dataValueSets (${input.orgUnit})`
+          : `DHIS2 Preview /api/dataValueSets (${input.orgUnit})`,
+      transmissionProtocol: 'mTLS 1.3 / Cellular Edge',
+      operatorRole: input.operatorLabel || '!HEALTH Interoperability Sync',
+      status: 'SYNCHRONIZED',
+    });
+  }
+  return data;
+}
+
+export async function importDhis2Tracker(input: {
+  events: Array<Record<string, unknown>>;
+  orgUnitIdScheme?: 'UID' | 'CODE' | 'NAME' | 'ATTRIBUTE';
+  dataElementIdScheme?: 'UID' | 'CODE' | 'NAME' | 'ATTRIBUTE';
+  asyncMode?: boolean;
+  operatorLabel?: string;
+}): Promise<{
+  ok: boolean;
+  mode?: 'live' | 'preview';
+  jobId?: string | null;
+  sha256Hash?: string;
+  stats?: { created?: number; updated?: number; ignored?: number; deleted?: number; total?: number };
+  message?: string;
+  error?: string;
+}> {
+  const params = new URLSearchParams({
+    async: String(input.asyncMode ?? true),
+    orgUnitIdScheme: input.orgUnitIdScheme || 'UID',
+    dataElementIdScheme: input.dataElementIdScheme || 'UID',
+  });
+  const res = await fetch(`/api/dhis2/tracker/import?${params.toString()}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ events: input.events }),
+  });
+  const data = await res.json();
+  if (data?.ok) {
+    const serialized = JSON.stringify(input.events);
+    const byteSize = new TextEncoder().encode(serialized).length;
+    const sha256Hash = data.sha256Hash || (await computeSha256Hex(serialized));
+    addSyncAuditLog({
+      batchId: data.jobId ? `DHIS2-${data.jobId}` : `DHIS2-TRK-${Date.now().toString(36).toUpperCase()}`,
+      timestamp: new Date().toISOString().replace('T', ' ').slice(0, 19) + ' UTC',
+      recordCount: input.events.length,
+      fileSizeBytes: byteSize,
+      formattedSize: formatByteSize(byteSize),
+      sha256Hash,
+      hashStatus: 'VERIFIED',
+      destinationNode:
+        data.mode === 'live'
+          ? 'DHIS2 Live /api/tracker'
+          : 'DHIS2 Preview /api/tracker',
+      transmissionProtocol: 'mTLS 1.3 / Cellular Edge',
+      operatorRole: input.operatorLabel || '!HEALTH Tracker Sync',
+      status: 'SYNCHRONIZED',
+    });
+  }
+  return data;
+}
+
+export async function fetchDhis2JobReport(jobId: string): Promise<{
+  ok: boolean;
+  mode?: 'live' | 'preview';
+  job?: {
+    id?: string;
+    status?: string;
+    stats?: { created?: number; updated?: number; ignored?: number; deleted?: number; total?: number };
+    validationReport?: { errorReports?: Array<{ message: string }> };
+  };
+  error?: string;
+}> {
+  const res = await fetch(`/api/dhis2/tracker/jobs/${encodeURIComponent(jobId)}`);
+  return await res.json();
+}
+

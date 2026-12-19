@@ -89,6 +89,30 @@ export function detectDevicePlatform(): string {
   return 'Standard FIDO2 Platform Authenticator';
 }
 
+async function getServerChallengeHex(userId?: string): Promise<string | null> {
+  try {
+    const res = await fetch('/api/auth/webauthn/challenge', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ userId: userId || 'anonymous' }),
+    });
+    if (!res.ok) return null;
+    const data = (await res.json()) as { ok?: boolean; challengeHex?: string };
+    return data?.ok && data.challengeHex ? data.challengeHex : null;
+  } catch {
+    return null;
+  }
+}
+
+function hexToBytes(hex: string): Uint8Array {
+  const clean = hex.replace(/[^a-fA-F0-9]/g, '');
+  const out = new Uint8Array(Math.floor(clean.length / 2));
+  for (let i = 0; i < out.length; i++) {
+    out[i] = parseInt(clean.slice(i * 2, i * 2 + 2), 16);
+  }
+  return out;
+}
+
 /**
  * Perform high-security clinical biometric authentication using navigator.credentials.get
  * or navigator.credentials.create with graceful fallback for sandboxed iframe environments.
@@ -96,7 +120,8 @@ export function detectDevicePlatform(): string {
 export async function requestHighSecurityClinicalBiometricAccess(
   user?: { id: string; email: string; fullName: string }
 ): Promise<WebAuthnVerificationData> {
-  const challenge = generateChallenge();
+  const serverChallengeHex = await getServerChallengeHex(user?.id);
+  const challenge = serverChallengeHex ? hexToBytes(serverChallengeHex) : generateChallenge();
   const challengeHex = bufferToHex(challenge);
   const platform = detectDevicePlatform();
   const timestamp = new Date().toISOString();
@@ -104,7 +129,7 @@ export async function requestHighSecurityClinicalBiometricAccess(
   // If WebAuthn is not supported at all
   if (!isWebAuthnSupported()) {
     // Generate attested SHA-256 cryptographic fallback
-    const seed = `${user?.email || 'clinician'}@afya-grid:${challengeHex}:${timestamp}`;
+    const seed = `${user?.email || 'clinician'}@ihealth:${challengeHex}:${timestamp}`;
     const hashBuffer = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(seed));
     const tokenHex = bufferToHex(hashBuffer);
 
@@ -143,12 +168,12 @@ export async function requestHighSecurityClinicalBiometricAccess(
           publicKey: {
             challenge,
             rp: {
-              name: 'AfyaSovereign High-Security Grid',
+              name: '!HEALTH Clinical Platform',
               id: window.location.hostname || 'localhost',
             },
             user: {
               id: stringToBuffer(user?.id || 'dr-simao-001'),
-              name: user?.email || 'clinician@afya.org',
+              name: user?.email || 'clinician@ihealth.org',
               displayName: user?.fullName || 'Dr. Simao Clinician',
             },
             pubKeyCredParams: [

@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, Suspense, lazy } from 'react';
 import {
   Activity,
   AlertTriangle,
@@ -35,23 +35,13 @@ import {
 import { SYSTEM_ROLE_DEFINITIONS } from './data/roleDefinitions';
 import { Sidebar, ActivePage } from './components/Sidebar';
 import { ClinicalTerminalView } from './components/ClinicalTerminalView';
-import { PatientView, PatientSubTab } from './components/PatientView';
-import { DoctorView, DoctorSubTab } from './components/DoctorView';
-import { ChwView } from './components/ChwView';
-import { PharmacyLabView, PharmacyLabTab } from './components/PharmacyLabView';
-import { NationalCommandView } from './components/NationalCommandView';
-import { GovernanceView } from './components/GovernanceView';
-import { AiHealthNavigatorModal } from './components/AiHealthNavigatorModal';
-import { EmergencyModal } from './components/EmergencyModal';
+import { type PatientSubTab } from './components/PatientView';
+import { type DoctorSubTab } from './components/DoctorView';
+import { type PharmacyLabTab } from './components/PharmacyLabView';
 import { OfflineSyncButton } from './components/OfflineSyncButton';
-import { OfflineSyncAuditModal } from './components/OfflineSyncAuditModal';
-import { UserProfileModal } from './components/UserProfileModal';
 import { RoleAccessControlBar } from './components/RoleAccessControlBar';
 import { RoleOnboardingModal } from './components/RoleOnboardingModal';
-import { CounterfeitDrugScannerModal } from './components/CounterfeitDrugScannerModal';
-import { RealTimeClinicalExchangeModal } from './components/RealTimeClinicalExchangeModal';
-import { HelpTutorialSection } from './components/HelpTutorialSection';
-import { UserAuthSystemModal, AuthMode } from './components/auth/UserAuthSystemModal';
+import { type AuthMode } from './components/auth/UserAuthSystemModal';
 import {
   UserAccount,
   loadAllUserAccounts,
@@ -64,6 +54,61 @@ import {
   flushSyncOutbox,
   subscribeToSyncUpdates,
 } from './utils/syncEngine';
+
+// Lazy-loaded workspaces & heavy modals for faster mobile / low-bandwidth initial load
+const PatientView = lazy(() =>
+  import('./components/PatientView').then((m) => ({ default: m.PatientView }))
+);
+const DoctorView = lazy(() =>
+  import('./components/DoctorView').then((m) => ({ default: m.DoctorView }))
+);
+const ChwView = lazy(() =>
+  import('./components/ChwView').then((m) => ({ default: m.ChwView }))
+);
+const PharmacyLabView = lazy(() =>
+  import('./components/PharmacyLabView').then((m) => ({ default: m.PharmacyLabView }))
+);
+const NationalCommandView = lazy(() =>
+  import('./components/NationalCommandView').then((m) => ({ default: m.NationalCommandView }))
+);
+const GovernanceView = lazy(() =>
+  import('./components/GovernanceView').then((m) => ({ default: m.GovernanceView }))
+);
+const AiHealthNavigatorModal = lazy(() =>
+  import('./components/AiHealthNavigatorModal').then((m) => ({ default: m.AiHealthNavigatorModal }))
+);
+const EmergencyModal = lazy(() =>
+  import('./components/EmergencyModal').then((m) => ({ default: m.EmergencyModal }))
+);
+const OfflineSyncAuditModal = lazy(() =>
+  import('./components/OfflineSyncAuditModal').then((m) => ({ default: m.OfflineSyncAuditModal }))
+);
+const UserProfileModal = lazy(() =>
+  import('./components/UserProfileModal').then((m) => ({ default: m.UserProfileModal }))
+);
+const CounterfeitDrugScannerModal = lazy(() =>
+  import('./components/CounterfeitDrugScannerModal').then((m) => ({
+    default: m.CounterfeitDrugScannerModal,
+  }))
+);
+const RealTimeClinicalExchangeModal = lazy(() =>
+  import('./components/RealTimeClinicalExchangeModal').then((m) => ({
+    default: m.RealTimeClinicalExchangeModal,
+  }))
+);
+const HelpTutorialSection = lazy(() =>
+  import('./components/HelpTutorialSection').then((m) => ({ default: m.HelpTutorialSection }))
+);
+const UserAuthSystemModal = lazy(() =>
+  import('./components/auth/UserAuthSystemModal').then((m) => ({ default: m.UserAuthSystemModal }))
+);
+
+const WorkspaceLoadingFallback = () => (
+  <div className="min-h-[420px] flex flex-col items-center justify-center gap-3 text-slate-500">
+    <RefreshCw className="w-6 h-6 text-[#00A88F] animate-spin" />
+    <span className="text-xs font-medium tracking-wide">Loading clinical workspace...</span>
+  </div>
+);
 
 export default function App() {
   // First-Screen Authentication Gate: Clinical Terminal must appear first before accessing the platform
@@ -499,6 +544,7 @@ export default function App() {
 
         {/* Main Workspaces & Tools */}
         <main className="flex-1 w-full px-4 sm:px-6 lg:px-8 py-6">
+          <Suspense fallback={<WorkspaceLoadingFallback />}>
           {activePage === 'ai-navigator' ? (
             <div className="animate-in fade-in duration-200">
               <AiHealthNavigatorModal
@@ -700,6 +746,7 @@ export default function App() {
               )}
             </div>
           )}
+          </Suspense>
         </main>
       </div>
 
@@ -728,20 +775,22 @@ export default function App() {
 
       {/* Universal User Auth Modal */}
       {authModalState.isOpen && (
-        <UserAuthSystemModal
-          isOpen={authModalState.isOpen}
-          initialMode={authModalState.mode}
-          prefilledEmail={authModalState.prefilledEmail}
-          onClose={() => setAuthModalState((prev) => ({ ...prev, isOpen: false }))}
-          onLoginSuccess={(user) => {
-            handleLoginSuccess(user);
-            setAuthModalState((prev) => ({ ...prev, isOpen: false }));
-          }}
-          onRegisterSuccess={(user) => {
-            handleRegisterUser(user);
-            setAuthModalState((prev) => ({ ...prev, isOpen: false }));
-          }}
-        />
+        <Suspense fallback={null}>
+          <UserAuthSystemModal
+            isOpen={authModalState.isOpen}
+            initialMode={authModalState.mode}
+            prefilledEmail={authModalState.prefilledEmail}
+            onClose={() => setAuthModalState((prev) => ({ ...prev, isOpen: false }))}
+            onLoginSuccess={(user) => {
+              handleLoginSuccess(user);
+              setAuthModalState((prev) => ({ ...prev, isOpen: false }));
+            }}
+            onRegisterSuccess={(user) => {
+              handleRegisterUser(user);
+              setAuthModalState((prev) => ({ ...prev, isOpen: false }));
+            }}
+          />
+        </Suspense>
       )}
     </div>
   );
