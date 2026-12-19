@@ -1,0 +1,6 @@
+{
+  "name": "Call HealthCare",
+  "description": "Call HealthCare - Unified Clinical Intelligence, Diagnostics, and Healthcare Access Platform.",
+  "requestFramePermissions": ["camera", "microphone", "geolocation"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
