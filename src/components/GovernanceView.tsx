@@ -140,6 +140,7 @@ export const GovernanceView: React.FC<GovernanceViewProps> = ({
 
   const handleCreateUser = (e: React.FormEvent) => {
     e.preventDefault();
+    if (!isAdmin) return;
     if (!newFullName || !newEmail) return;
 
     const createdUser: UserAccount = {
@@ -201,7 +202,7 @@ export const GovernanceView: React.FC<GovernanceViewProps> = ({
   };
 
   const handleConfirmDeleteUser = () => {
-    if (!userToDelete) return;
+    if (!isAdmin || !userToDelete) return;
 
     if (onDeleteUser) {
       onDeleteUser(userToDelete.id);
@@ -223,6 +224,7 @@ export const GovernanceView: React.FC<GovernanceViewProps> = ({
   };
 
   const handleToggleUserStatus = (user: UserAccount) => {
+    if (!isAdmin) return;
     const isOffline = user.settings.offlineFirstMode;
     const updated: UserAccount = {
       ...user,
@@ -1712,7 +1714,7 @@ export const GovernanceView: React.FC<GovernanceViewProps> = ({
                 type="button"
                 onClick={() => {
                   const summary = {
-                    platform: '!HEALTH',
+                    platform: '!health',
                     exportedAt: new Date().toISOString(),
                     privacyBudgetEpsilon: 0.5,
                     cohorts: [

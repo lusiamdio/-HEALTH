@@ -27,6 +27,7 @@ import {
   WebAuthnVerificationData,
   detectDevicePlatform,
 } from '../../utils/webAuthn';
+import { useIsMobileOrTablet } from '../../utils/device';
 
 interface LoginPanelProps {
   allUsers: UserAccount[];
@@ -41,6 +42,7 @@ export const LoginPanel: React.FC<LoginPanelProps> = ({
   onSwitchToSignUp,
   onClose,
 }) => {
+  const isMobileOrTablet = useIsMobileOrTablet();
   const [authMethod, setAuthMethod] = useState<'credentials' | 'biometric' | 'quick-id'>('credentials');
   const [showResetNotice, setShowResetNotice] = useState(false);
   const [email, setEmail] = useState('');
@@ -177,13 +179,10 @@ export const LoginPanel: React.FC<LoginPanelProps> = ({
         <div>
           {/* Brand & Security Header */}
           <div className="flex items-center justify-between mb-6">
-            <div className="flex items-center gap-2.5">
-              <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-[#00A88F] to-teal-700 flex items-center justify-center text-white shadow-lg shadow-teal-500/20 font-black font-['Manrope'] text-xs tracking-tighter">
-                !H
-              </div>
+            <div className="flex items-center">
               <div>
-                <span className="font-['Manrope'] font-black text-base tracking-wide text-white block">
-                  <span className="text-[#00A88F]">!</span>Health
+                <span className="font-['Manrope'] font-black text-lg tracking-tight text-white block">
+                  <span className="text-[#00A88F]">!</span>health
                 </span>
                 <span className="text-[10px] text-teal-400 font-mono tracking-wider uppercase">
                   Sovereign Clinical Gate
@@ -243,49 +242,52 @@ export const LoginPanel: React.FC<LoginPanelProps> = ({
             </div>
           </div>
 
-          {/* MOTION GRAPHIC 2: Interactive WebAuthn Biometric Iris & Fingerprint Radar */}
-          <div className="flex flex-col items-center justify-center p-4 bg-slate-950/60 rounded-2xl text-center relative overflow-hidden shadow-sm">
-            <div className="relative w-24 h-24 my-2 flex items-center justify-center">
-              {/* Counter-Rotating Radar Rings */}
-              <div className="absolute inset-0 rounded-full bg-teal-500/10 animate-radar" />
-              <div className="absolute inset-2 rounded-full bg-cyan-500/10 animate-radar-reverse" />
-              <div className="absolute inset-4 rounded-full bg-teal-500/5" />
-              
-              {/* Expanding Ripple waves when active */}
-              {isScanningBiometric && (
-                <>
-                  <div className="absolute inset-0 rounded-full bg-teal-400/30 animate-ripple" />
-                  <div className="absolute inset-0 rounded-full bg-cyan-400/20 animate-ripple delay-200" />
-                </>
-              )}
-
-              {/* Core Fingerprint Button - Triggers Web Authentication API */}
-              <button
-                type="button"
-                onClick={handleBiometricScan}
-                disabled={isVerifying || isScanningBiometric}
-                className="w-14 h-14 rounded-full bg-gradient-to-tr from-teal-950 to-slate-900 flex items-center justify-center text-teal-300 hover:text-white hover:scale-105 transition active:scale-95 shadow-lg shadow-teal-500/20 z-10 cursor-pointer group"
-                title="Authenticate via Web Authentication API (Touch ID / Face ID / Windows Hello)"
-              >
-                <Fingerprint className={`w-7 h-7 transition-all ${isScanningBiometric ? 'text-teal-200 scale-110 animate-pulse' : 'text-teal-400 group-hover:text-teal-200'}`} />
-              </button>
+          {/* MOTION GRAPHIC 2: Interactive WebAuthn Biometric Radar (Mobile & Tablet Only) */}
+          {isMobileOrTablet ? (
+            <div className="flex flex-col items-center justify-center p-4 bg-slate-950/60 rounded-2xl text-center relative overflow-hidden shadow-sm">
+              <div className="relative w-24 h-24 my-2 flex items-center justify-center">
+                <div className="absolute inset-0 rounded-full bg-teal-500/10 animate-radar" />
+                <div className="absolute inset-2 rounded-full bg-cyan-500/10 animate-radar-reverse" />
+                <div className="absolute inset-4 rounded-full bg-teal-500/5" />
+                {isScanningBiometric && (
+                  <>
+                    <div className="absolute inset-0 rounded-full bg-teal-400/30 animate-ripple" />
+                    <div className="absolute inset-0 rounded-full bg-cyan-400/20 animate-ripple delay-200" />
+                  </>
+                )}
+                <button
+                  type="button"
+                  onClick={handleBiometricScan}
+                  disabled={isVerifying || isScanningBiometric}
+                  className="w-14 h-14 rounded-full bg-gradient-to-tr from-teal-950 to-slate-900 flex items-center justify-center text-teal-300 hover:text-white hover:scale-105 transition active:scale-95 shadow-lg shadow-teal-500/20 z-10 cursor-pointer group"
+                  title="Authenticate with device biometrics"
+                >
+                  <Fingerprint className={`w-7 h-7 transition-all ${isScanningBiometric ? 'text-teal-200 scale-110 animate-pulse' : 'text-teal-400 group-hover:text-teal-200'}`} />
+                </button>
+              </div>
+              <p className="text-xs font-semibold text-slate-100 mt-1">
+                Device Biometric Unlock
+              </p>
+              <p className="text-[10px] text-slate-400 max-w-[220px] mt-0.5">
+                {hardwareAuthenticatorReady
+                  ? 'Face ID / Fingerprint Ready'
+                  : 'Tap to authenticate on this device'}
+              </p>
+              <span className="text-[9px] text-teal-400 font-mono mt-1">
+                {devicePlatformName}
+              </span>
             </div>
-
-            <div className="flex items-center gap-1.5 justify-center mt-1">
-              <span className="w-2 h-2 rounded-full bg-teal-400 animate-pulse" />
-              <p className="text-xs font-bold text-slate-100">
-                Web Authentication API (FIDO2)
+          ) : (
+            <div className="p-4 bg-slate-950/50 rounded-2xl space-y-2">
+              <div className="flex items-center gap-2 text-xs font-semibold text-slate-200">
+                <ShieldCheck className="w-4 h-4 text-[#00A88F]" />
+                <span>Encrypted Clinical Session</span>
+              </div>
+              <p className="text-[11px] text-slate-400 leading-relaxed">
+                Sign in with your verified email, passphrase, or 6-digit PIN. Biometric unlock is available on mobile and tablet devices.
               </p>
             </div>
-            <p className="text-[10px] text-slate-400 max-w-[220px] mt-0.5">
-              {hardwareAuthenticatorReady 
-                ? 'Platform Biometric Authenticator Ready (Touch ID / Windows Hello)'
-                : 'Hardware Key or Attested Platform Authenticator Active'}
-            </p>
-            <span className="text-[9px] text-teal-400 font-mono mt-1">
-              {devicePlatformName}
-            </span>
-          </div>
+          )}
         </div>
 
         {/* Bottom Switch to Sign Up Action */}
@@ -418,30 +420,32 @@ export const LoginPanel: React.FC<LoginPanelProps> = ({
           ) : authMethod === 'credentials' ? (
             /* MODE 1: Standard Credential Form */
             <form onSubmit={handleCredentialLogin} className="space-y-4">
-              {/* WebAuthn Quick Biometric Action Banner */}
-              <div className="bg-gradient-to-r from-teal-950/70 via-slate-900 to-teal-950/70 p-3.5 rounded-2xl flex items-center justify-between gap-3 shadow-sm">
-                <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-xl bg-teal-500/20 flex items-center justify-center text-teal-400 shrink-0">
-                    <Fingerprint className="w-5 h-5" />
+              {/* WebAuthn Quick Biometric Action Banner (Mobile & Tablet Only) */}
+              {isMobileOrTablet && (
+                <div className="bg-slate-900/70 p-3.5 rounded-2xl flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-3">
+                    <div className="w-10 h-10 rounded-xl bg-teal-500/15 flex items-center justify-center text-teal-400 shrink-0">
+                      <Fingerprint className="w-5 h-5" />
+                    </div>
+                    <div>
+                      <h4 className="text-xs font-semibold text-white">
+                        Biometric Sign In
+                      </h4>
+                      <p className="text-[11px] text-slate-400">
+                        Use Face ID or fingerprint on this device
+                      </p>
+                    </div>
                   </div>
-                  <div>
-                    <h4 className="text-xs font-bold text-white">
-                      Instant WebAuthn Biometric Sign In
-                    </h4>
-                    <p className="text-[11px] text-teal-300/80">
-                      Use Touch ID, Windows Hello, or FIDO2 Security Key
-                    </p>
-                  </div>
+                  <button
+                    type="button"
+                    onClick={handleBiometricScan}
+                    disabled={isScanningBiometric}
+                    className="px-3.5 py-2 bg-[#00A88F] hover:bg-[#00947d] text-white font-semibold text-xs rounded-xl transition active:scale-95 cursor-pointer shrink-0"
+                  >
+                    {isScanningBiometric ? 'Scanning...' : 'Unlock'}
+                  </button>
                 </div>
-                <button
-                  type="button"
-                  onClick={handleBiometricScan}
-                  disabled={isScanningBiometric}
-                  className="px-3.5 py-2 bg-gradient-to-r from-teal-500 to-[#00A88F] hover:from-teal-400 hover:to-teal-600 text-slate-950 font-bold text-xs rounded-xl shadow-md transition active:scale-95 cursor-pointer shrink-0"
-                >
-                  {isScanningBiometric ? 'Scanning...' : 'Verify Biometrics'}
-                </button>
-              </div>
+              )}
 
               <div className="space-y-1.5">
                 <label className="text-xs font-bold text-slate-300 flex items-center justify-between">

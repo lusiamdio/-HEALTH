@@ -132,9 +132,9 @@ export const HelpTutorialSection: React.FC<HelpTutorialSectionProps> = ({
     {
       id: 'faq-4',
       category: 'offline',
-      question: 'How does !HEALTH operate without cellular or internet connectivity?',
+      question: 'How does !health operate without cellular or internet connectivity?',
       answer:
-        'The platform is built on an offline-first architecture. When internet connectivity drops, !HEALTH seamlessly switches to Offline Mode. Field screenings, vitals, prescriptions, and lab accessions are recorded locally in encrypted IndexedDB/LocalStorage. When connectivity is restored—via cellular edge, Starlink LEO satellite, or LoRaWAN mesh relay—records are synchronized and verified with a cryptographic SHA-256 Merkle audit trail.',
+        'The platform is built on an offline-first architecture. When internet connectivity drops, !health seamlessly switches to Offline Mode. Field screenings, vitals, prescriptions, and lab accessions are recorded locally in encrypted IndexedDB/LocalStorage. When connectivity is restored—via cellular edge, Starlink LEO satellite, or LoRaWAN mesh relay—records are synchronized and verified with a cryptographic SHA-256 Merkle audit trail.',
       keyPoints: [
         'No data loss during remote field expeditions or power outages',
         'Real-time offline queue counter displays pending records',
@@ -221,7 +221,7 @@ export const HelpTutorialSection: React.FC<HelpTutorialSectionProps> = ({
             <div>
               <div className="flex items-center gap-2">
                 <span className="font-['Manrope'] font-black text-white text-sm sm:text-base tracking-tight">
-                  <span className="text-[#00A88F]">!</span>Health Knowledge Base & Guide
+                  <span className="text-[#00A88F]">!</span>health Knowledge Base & Guide
                 </span>
                 <span className="text-[10px] px-2 py-0.5 rounded-full bg-teal-950 text-teal-300 font-mono border border-teal-500/30">
                   DOCS V2.4
@@ -336,10 +336,10 @@ export const HelpTutorialSection: React.FC<HelpTutorialSectionProps> = ({
                   <span>Sovereign Health Intelligence Framework</span>
                 </div>
                 <h1 className="text-2xl sm:text-3xl font-black font-['Manrope'] text-white tracking-tight">
-                  Welcome to <span className="text-[#00A88F]">!HEALTH</span> Platform
+                  Welcome to <span className="text-[#00A88F]">!health</span> Platform
                 </h1>
                 <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
-                  !HEALTH is an all-in-one clinical intelligence, diagnostic accession, and rural healthcare access grid designed for high-availability healthcare delivery across African health systems. It bridges rural health outposts, community health workers, and national referral tertiary centers with offline mesh synchronization.
+                  !health is an all-in-one clinical intelligence, diagnostic accession, and rural healthcare access grid designed for high-availability healthcare delivery across African health systems. It bridges rural health outposts, community health workers, and national referral tertiary centers with offline mesh synchronization.
                 </p>
                 <div className="flex flex-wrap items-center gap-4 pt-2 text-xs text-slate-300">
                   <div className="flex items-center gap-1.5">
@@ -479,7 +479,7 @@ export const HelpTutorialSection: React.FC<HelpTutorialSectionProps> = ({
                 Core Clinical Modules & Operational Mechanics
               </h3>
               <p className="text-xs text-slate-500">
-                Detailed breakdown of the 8 signature operational capabilities powering !HEALTH.
+                Detailed breakdown of the 8 signature operational capabilities powering !health.
               </p>
             </div>
 
@@ -952,7 +952,7 @@ export const HelpTutorialSection: React.FC<HelpTutorialSectionProps> = ({
                   Complete User Authentication System Guide
                 </h3>
                 <p className="text-xs text-slate-500">
-                  How !HEALTH manages secure registration, email verification, login credentials, and password resets.
+                  How !health manages secure registration, email verification, login credentials, and password resets.
                 </p>
               </div>
 

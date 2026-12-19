@@ -66,7 +66,7 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({ compact = fa
         className={`w-full rounded-xl bg-teal-500/15 hover:bg-teal-500/25 border border-teal-500/35 text-teal-200 text-xs font-semibold transition flex items-center justify-center gap-2 cursor-pointer ${
           compact ? 'w-10 h-10 p-0' : 'py-2 px-3'
         }`}
-        title="Install !Health for offline access"
+        title="Install !health for offline access"
       >
         <Download className="w-3.5 h-3.5 shrink-0" />
         {!compact && <span>Install App</span>}
@@ -83,7 +83,7 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({ compact = fa
           className={`w-full rounded-xl bg-teal-500/15 hover:bg-teal-500/25 border border-teal-500/35 text-teal-200 text-xs font-semibold transition flex items-center justify-center gap-2 cursor-pointer ${
             compact ? 'w-10 h-10 p-0' : 'py-2 px-3'
           }`}
-          title="Install !Health on iPhone or iPad"
+          title="Install !health on iPhone or iPad"
         >
           <Share className="w-3.5 h-3.5 shrink-0" />
           {!compact && <span>Install on iOS</span>}
@@ -94,7 +94,7 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({ compact = fa
             <div className="w-full max-w-sm rounded-2xl bg-[#071A2B] border border-slate-700 p-6 shadow-2xl space-y-4 text-slate-100">
               <div className="flex items-center justify-between">
                 <h3 className="text-base font-bold font-['Manrope'] text-white">
-                  Install !Health on iOS
+                  Install !health on iOS
                 </h3>
                 <button
                   type="button"
@@ -113,7 +113,7 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({ compact = fa
                   Scroll down and select <strong className="text-white">Add to Home Screen</strong>.
                 </li>
                 <li>
-                  Tap <strong className="text-white">Add</strong> to launch !Health offline anytime.
+                  Tap <strong className="text-white">Add</strong> to launch !health offline anytime.
                 </li>
               </ol>
               <button

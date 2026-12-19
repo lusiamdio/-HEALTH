@@ -54,6 +54,11 @@ import {
   flushSyncOutbox,
   subscribeToSyncUpdates,
 } from './utils/syncEngine';
+import {
+  isSuperAdminRole,
+  isPageAllowedForRole,
+  isToolAllowedForRole,
+} from './utils/rbac';
 
 // Lazy-loaded workspaces & heavy modals for faster mobile / low-bandwidth initial load
 const PatientView = lazy(() =>
@@ -134,8 +139,11 @@ export default function App() {
     mode: 'login',
   });
 
-  // Active Role is strictly bound to the authenticated user's account
-  const currentRole: UserRole = currentUser.role;
+  // Strict RBAC: Only the authenticated Super Admin has full platform access & role management
+  const isSuperAdmin = isSuperAdminRole(currentUser.role);
+  const [adminPreviewRole, setAdminPreviewRole] = useState<UserRole | null>(null);
+  const currentRole: UserRole =
+    isSuperAdmin && adminPreviewRole ? adminPreviewRole : currentUser.role;
 
   const [selectedCountry, setSelectedCountry] = useState<CountryConfig>(SUPPORTED_COUNTRIES[0]);
   const [selectedLanguage, setSelectedLanguage] = useState<AfricanLanguage>('en');
@@ -158,8 +166,25 @@ export default function App() {
 
   const [activeToolTrigger, setActiveToolTrigger] = useState<string | null>(null);
 
+  // Ensure pharmacy/lab tab stays strictly valid whenever effective role changes
+  useEffect(() => {
+    if (currentRole === 'lab' && !['laboratory', 'coldchain', 'benchmarks', 'referrals'].includes(pharmacyLabTab)) {
+      setPharmacyLabTab('laboratory');
+    } else if (
+      currentRole === 'pharmacist' &&
+      !['pharmacy', 'forecasting', 'expiration', 'counterfeit', 'referrals'].includes(pharmacyLabTab)
+    ) {
+      setPharmacyLabTab('pharmacy');
+    }
+  }, [currentRole, pharmacyLabTab]);
+
   // Dedicated execution handler when a role-defined tool is clicked on the RoleAccessControlBar
   const handleRoleToolAction = (toolId: string) => {
+    if (!isToolAllowedForRole(toolId, currentRole, isSuperAdmin)) {
+      setSyncToastMessage('Access denied: this tool is not assigned to your role.');
+      setTimeout(() => setSyncToastMessage(null), 3500);
+      return;
+    }
     setActiveToolTrigger(toolId);
 
     if (toolId === 'tool-counterfeit-scanner') {
@@ -236,18 +261,29 @@ export default function App() {
   };
 
   const handleUpdateUser = (updated: UserAccount) => {
+    if (!isSuperAdmin) {
+      // Non-admin users may only update their own profile fields and cannot escalate their role
+      if (updated.id !== currentUser.id) return;
+      const lockedUpdate: UserAccount = { ...updated, role: currentUser.role };
+      const nextUsers = allUsers.map((u) => (u.id === lockedUpdate.id ? lockedUpdate : u));
+      setAllUsers(nextUsers);
+      saveAllUserAccounts(nextUsers);
+      return;
+    }
     const nextUsers = allUsers.map((u) => (u.id === updated.id ? updated : u));
     setAllUsers(nextUsers);
     saveAllUserAccounts(nextUsers);
   };
 
   const handleAddUser = (newUser: UserAccount) => {
+    if (!isSuperAdmin) return;
     const nextUsers = [newUser, ...allUsers];
     setAllUsers(nextUsers);
     saveAllUserAccounts(nextUsers);
   };
 
   const handleDeleteUser = (userId: string) => {
+    if (!isSuperAdmin || userId === currentUser.id) return;
     const nextUsers = allUsers.filter((u) => u.id !== userId);
     setAllUsers(nextUsers);
     saveAllUserAccounts(nextUsers);
@@ -257,6 +293,7 @@ export default function App() {
   const handleLoginSuccess = (user: UserAccount) => {
     setCurrentUserId(user.id);
     setCurrentUserIdState(user.id);
+    setAdminPreviewRole(null);
     setIsAuthenticated(true);
     setActivePage('workspace');
     if (user.settings?.defaultLanguage) {
@@ -267,8 +304,13 @@ export default function App() {
     setTimeout(() => setSyncToastMessage(null), 4000);
   };
 
-  // Switch user profile and role dynamically
+  // Switch user profile: strictly Super Admin only
   const handleSwitchUser = (userId: string) => {
+    if (!isSuperAdmin) {
+      setSyncToastMessage('Access denied: only Super Admin can switch user accounts.');
+      setTimeout(() => setSyncToastMessage(null), 3500);
+      return;
+    }
     const target = allUsers.find((u) => u.id === userId);
     if (target) {
       handleLoginSuccess(target);
@@ -277,6 +319,8 @@ export default function App() {
 
   // Sign up handler: avoid duplicate insertions when SignUpPanel already saved via registerUser()
   const handleRegisterUser = (newUser: UserAccount) => {
+    // Defense in depth: reject self-registered admin accounts outside Super Admin provisioning
+    if (newUser.role === 'admin' && !isSuperAdmin) return;
     setAllUsers((prev) => {
       const exists = prev.some((u) => u.id === newUser.id || u.email.toLowerCase() === newUser.email.toLowerCase());
       const nextUsers = exists
@@ -293,6 +337,7 @@ export default function App() {
   // Logout returns to Clinical Terminal webpage immediately
   const handleLogout = () => {
     setIsAuthenticated(false);
+    setAdminPreviewRole(null);
     setActivePage('workspace');
     setSyncToastMessage('Signed out. Terminal locked.');
     setTimeout(() => setSyncToastMessage(null), 3000);
@@ -461,14 +506,27 @@ export default function App() {
   const currentRoleDefinition = SYSTEM_ROLE_DEFINITIONS[currentRole];
 
   return (
-    <div className="min-h-screen bg-[#F8FAFC] text-slate-800 flex flex-col font-['Plus_Jakarta_Sans',sans-serif] selection:bg-[#00A88F] selection:text-white">
+    <div className="min-h-screen bg-[#F3F6F9] text-slate-800 flex flex-col font-['Plus_Jakarta_Sans',sans-serif] selection:bg-[#00A88F] selection:text-white">
       {/* Minimisable Left Sidebar Containing Roles & Role Sub-Menus */}
       <Sidebar
         activePage={activePage}
-        onNavigatePage={(page) => setActivePage(page)}
+        onNavigatePage={(page) => {
+          if (!isPageAllowedForRole(page, currentRole, isSuperAdmin)) {
+            setSyncToastMessage('Access restricted to your assigned role.');
+            setTimeout(() => setSyncToastMessage(null), 3000);
+            return;
+          }
+          setActivePage(page);
+        }}
         currentRole={currentRole}
+        isSuperAdmin={isSuperAdmin}
+        onAdminPreviewRole={(role) => {
+          if (!isSuperAdmin) return;
+          setAdminPreviewRole(role);
+          setActivePage('workspace');
+        }}
         onRoleChange={() => {
-          // Roles cannot be switched directly from sidebar; roles are accessed only via sign up/sign in
+          // Roles cannot be switched directly; only Super Admin has multi-role access
         }}
         activeRoleSubTab={getActiveRoleSubTab()}
         onSelectRoleSubTab={handleSelectRoleSubTab}
@@ -496,11 +554,11 @@ export default function App() {
           isSidebarCollapsed ? 'lg:pl-20' : 'lg:pl-72'
         }`}
       >
-        {/* Floating Mobile Sidebar Trigger (Header removed, edge-to-edge clinical workspace) */}
+        {/* Floating Mobile Sidebar Trigger (borderless) */}
         <button
           type="button"
           onClick={() => setIsMobileSidebarOpen(true)}
-          className="fixed top-3 left-3 z-30 p-2.5 rounded-xl bg-[#071A2B] text-teal-400 border border-slate-800 shadow-xl lg:hidden hover:bg-slate-800 transition cursor-pointer"
+          className="fixed top-3 left-3 z-30 p-2.5 rounded-2xl bg-[#071625] text-teal-400 shadow-[0_12px_30px_-8px_rgba(4,11,19,0.55)] lg:hidden hover:bg-[#0d2236] transition cursor-pointer"
           title="Open Clinical Menus"
         >
           <Menu className="w-5 h-5" />
@@ -508,7 +566,7 @@ export default function App() {
 
         {/* Low-Bandwidth / Offline Banners */}
         {connectivityMode === 'low-bandwidth' && (
-          <div className="bg-amber-500 text-slate-950 px-4 py-2 text-xs font-semibold flex items-center gap-2 border-b border-amber-600">
+          <div className="bg-amber-400/95 text-slate-950 px-5 py-2 text-xs font-medium flex items-center gap-2">
             <SignalLow className="w-4 h-4 shrink-0" />
             <span>
               <strong>Low Bandwidth:</strong> Compressed telemetry active.
@@ -517,7 +575,7 @@ export default function App() {
         )}
 
         {connectivityMode === 'offline' && (
-          <div className="bg-[#071A2B] text-teal-300 px-4 py-2 text-xs font-semibold flex items-center justify-between border-b border-slate-800">
+          <div className="bg-[#071625] text-teal-200 px-5 py-2 text-xs font-medium flex items-center justify-between">
             <div className="flex items-center gap-2">
               <WifiOff className="w-4 h-4 text-rose-400 shrink-0" />
               <span>
@@ -544,8 +602,56 @@ export default function App() {
 
         {/* Main Workspaces & Tools */}
         <main className="flex-1 w-full px-4 sm:px-6 lg:px-8 py-6">
+          {/* Super Admin Inspection Banner when viewing another role's workspace */}
+          {isSuperAdmin && adminPreviewRole && (
+            <div className="max-w-7xl mx-auto mb-4 px-4 py-2.5 rounded-2xl bg-[#071625] text-white flex flex-wrap items-center justify-between gap-3 text-xs">
+              <div className="flex items-center gap-2">
+                <Shield className="w-4 h-4 text-purple-400 shrink-0" />
+                <span>
+                  Super Admin full access · Viewing{' '}
+                  <strong className="text-purple-300">
+                    {SYSTEM_ROLE_DEFINITIONS[adminPreviewRole]?.title || adminPreviewRole}
+                  </strong>{' '}
+                  workspace
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setAdminPreviewRole(null);
+                  setActivePage('workspace');
+                }}
+                className="px-3 py-1.5 rounded-xl bg-purple-600 hover:bg-purple-500 text-white font-semibold transition cursor-pointer"
+              >
+                Return to Super Admin
+              </button>
+            </div>
+          )}
+
           <Suspense fallback={<WorkspaceLoadingFallback />}>
-          {activePage === 'ai-navigator' ? (
+          {!isPageAllowedForRole(activePage, currentRole, isSuperAdmin) ? (
+            <div className="max-w-lg mx-auto my-16 bg-white rounded-3xl p-8 text-center shadow-[0_12px_36px_-16px_rgba(7,26,43,0.16)] space-y-4">
+              <div className="w-12 h-12 rounded-2xl bg-rose-50 text-rose-600 flex items-center justify-center mx-auto">
+                <Shield className="w-6 h-6" />
+              </div>
+              <div className="space-y-1">
+                <h2 className="font-['Manrope'] text-lg font-bold text-slate-900">
+                  Access restricted
+                </h2>
+                <p className="text-xs text-slate-600 leading-relaxed">
+                  This module is outside the permissions assigned to your{' '}
+                  <strong>{currentRoleDefinition?.title || currentRole}</strong> role. Only Super Admin accounts can access all platform modules.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setActivePage('workspace')}
+                className="px-5 py-2.5 rounded-xl bg-[#00A88F] hover:bg-[#008f7a] text-white text-xs font-semibold transition cursor-pointer"
+              >
+                Return to my workspace
+              </button>
+            </div>
+          ) : activePage === 'ai-navigator' ? (
             <div className="animate-in fade-in duration-200">
               <AiHealthNavigatorModal
                 isOpen={true}
@@ -589,10 +695,14 @@ export default function App() {
                 isOpen={true}
                 onClose={() => setActivePage('workspace')}
                 currentUser={currentUser}
-                allUsers={allUsers}
+                isSuperAdmin={isSuperAdmin}
+                allUsers={isSuperAdmin ? allUsers : [currentUser]}
                 onUpdateUser={handleUpdateUser}
                 onSwitchUser={handleSwitchUser}
-                onOpenCreateAccount={() => setAuthModalState({ isOpen: true, mode: 'register' })}
+                onOpenCreateAccount={() => {
+                  if (!isSuperAdmin) return;
+                  setAuthModalState({ isOpen: true, mode: 'register' });
+                }}
                 onOpenLogin={() => setAuthModalState({ isOpen: true, mode: 'login' })}
                 onLogout={handleLogout}
                 onOpenAuthModal={(mode, email) =>
@@ -633,7 +743,11 @@ export default function App() {
               {/* Dedicated Role Access Control & Tools Scope Bar */}
               <RoleAccessControlBar
                 currentRole={currentRole}
-                onOpenOnboarding={() => setIsRoleOnboardingOpen(true)}
+                isSuperAdmin={isSuperAdmin}
+                onOpenOnboarding={() => {
+                  if (!isSuperAdmin) return;
+                  setIsRoleOnboardingOpen(true);
+                }}
                 onActionClick={handleRoleToolAction}
               />
 
@@ -650,11 +764,12 @@ export default function App() {
                 />
               )}
 
-              {/* 2. Doctor Workspace: Full access to Whole Practice Management, Full Role Features & Overviews */}
+              {/* 2. Doctor Workspace: Scoped strictly to Doctor features (Super Admin sees all department tabs) */}
               {currentRole === 'doctor' && (
                 <DoctorView
                   currentPatient={patientRecord}
                   selectedCountry={selectedCountry}
+                  isSuperAdmin={isSuperAdmin}
                   onOpenImaging={() => setDoctorSubTab('radiology-ov')}
                   onEscalateToEmergency={() => setActivePage('emergency')}
                   activeToolTrigger={activeToolTrigger}
@@ -689,6 +804,7 @@ export default function App() {
                   selectedCountry={selectedCountry}
                   connectivityMode={connectivityMode}
                   currentRole="pharmacist"
+                  isSuperAdmin={isSuperAdmin}
                   activeTab={pharmacyLabTab}
                   onTabChange={setPharmacyLabTab}
                 />
@@ -700,6 +816,7 @@ export default function App() {
                   selectedCountry={selectedCountry}
                   connectivityMode={connectivityMode}
                   currentRole="lab"
+                  isSuperAdmin={isSuperAdmin}
                   activeTab={pharmacyLabTab}
                   onTabChange={setPharmacyLabTab}
                 />
@@ -717,7 +834,7 @@ export default function App() {
               )}
 
               {/* 7. Super Admin & AI Ethics Workspace: Full Access and Role Control */}
-              {currentRole === 'admin' && (
+              {currentRole === 'admin' && isSuperAdmin && (
                 <GovernanceView
                   currentRole="admin"
                   selectedCountry={selectedCountry}
@@ -740,7 +857,7 @@ export default function App() {
                   activeTab={researcherTab}
                   onTabChange={(tab) => setResearcherTab(tab as 'research' | 'cohorts' | 'export')}
                   activeToolTrigger={activeToolTrigger}
-                  allUsers={allUsers}
+                  allUsers={isSuperAdmin ? allUsers : [currentUser]}
                   onUpdateUser={handleUpdateUser}
                 />
               )}
@@ -750,23 +867,15 @@ export default function App() {
         </main>
       </div>
 
-      {/* Role Clearance & Perspective Onboarding Modal */}
+      {/* Role Clearance & Perspective Onboarding Modal (Super Admin Only for multi-role switching) */}
       <RoleOnboardingModal
-        isOpen={isRoleOnboardingOpen}
+        isOpen={isRoleOnboardingOpen && isSuperAdmin}
         onClose={() => setIsRoleOnboardingOpen(false)}
         currentRole={currentRole}
+        isSuperAdmin={isSuperAdmin}
         onSelectRoleAndRedirect={(newRole) => {
-          const matchingUser = allUsers.find((u) => u.role === newRole);
-          if (matchingUser) {
-            handleLoginSuccess(matchingUser);
-          } else {
-            const updatedUser: UserAccount = {
-              ...currentUser,
-              role: newRole,
-            };
-            handleUpdateUser(updatedUser);
-            handleLoginSuccess(updatedUser);
-          }
+          if (!isSuperAdmin) return;
+          setAdminPreviewRole(newRole === 'admin' ? null : newRole);
           setIsRoleOnboardingOpen(false);
           setActivePage('workspace');
         }}

@@ -54,6 +54,7 @@ interface PharmacyLabViewProps {
   selectedCountry: CountryConfig;
   connectivityMode?: ConnectivityStatus;
   currentRole?: UserRole;
+  isSuperAdmin?: boolean;
   activeTab?: PharmacyLabTab;
   onTabChange?: (tab: PharmacyLabTab) => void;
 }
@@ -62,16 +63,30 @@ export const PharmacyLabView: React.FC<PharmacyLabViewProps> = ({
   selectedCountry,
   connectivityMode = 'online',
   currentRole = 'pharmacist',
+  isSuperAdmin = false,
   activeTab: externalTab,
   onTabChange,
 }) => {
   const isLabRole = currentRole === 'lab';
-  const [internalTab, setInternalTab] = useState<PharmacyLabTab>(
-    isLabRole ? 'laboratory' : 'pharmacy'
-  );
+  const showPharmacyTabs = isSuperAdmin || currentRole === 'pharmacist';
+  const showLabTabs = isSuperAdmin || currentRole === 'lab';
+  const isTabPermitted = (tab: PharmacyLabTab): boolean => {
+    if (isSuperAdmin) return true;
+    if (currentRole === 'pharmacist') {
+      return ['pharmacy', 'forecasting', 'expiration', 'counterfeit', 'referrals'].includes(tab);
+    }
+    if (currentRole === 'lab') {
+      return ['laboratory', 'coldchain', 'benchmarks', 'referrals'].includes(tab);
+    }
+    return false;
+  };
+  const defaultTab: PharmacyLabTab = isLabRole ? 'laboratory' : 'pharmacy';
+  const [internalTab, setInternalTab] = useState<PharmacyLabTab>(defaultTab);
 
-  const activeTab = externalTab !== undefined ? externalTab : internalTab;
+  const requestedTab = externalTab !== undefined ? externalTab : internalTab;
+  const activeTab: PharmacyLabTab = isTabPermitted(requestedTab) ? requestedTab : defaultTab;
   const setActiveTab = (tab: PharmacyLabTab) => {
+    if (!isTabPermitted(tab)) return;
     setInternalTab(tab);
     onTabChange?.(tab);
   };
@@ -88,14 +103,11 @@ export const PharmacyLabView: React.FC<PharmacyLabViewProps> = ({
   }, []);
 
   React.useEffect(() => {
-    if (externalTab === undefined) {
-      if (currentRole === 'lab') {
-        setInternalTab('laboratory');
-      } else if (currentRole === 'pharmacist') {
-        setInternalTab('pharmacy');
-      }
+    if (!isTabPermitted(requestedTab)) {
+      setInternalTab(defaultTab);
+      onTabChange?.(defaultTab);
     }
-  }, [currentRole, externalTab]);
+  }, [currentRole, externalTab, isSuperAdmin]);
   const [labSearch, setLabSearch] = useState('');
   const [sampleDispatched, setSampleDispatched] = useState<string | null>(null);
   const [isScannerModalOpen, setIsScannerModalOpen] = useState(false);
@@ -143,91 +155,92 @@ export const PharmacyLabView: React.FC<PharmacyLabViewProps> = ({
         </div>
 
         {/* Tab switches & Action */}
-        <div className="flex flex-wrap items-center gap-2">
-          <button
-            onClick={() => setIsScannerModalOpen(true)}
-            className="px-3.5 py-2 bg-gradient-to-r from-amber-500 to-rose-600 hover:from-amber-600 hover:to-rose-700 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 shadow transition active:scale-95"
-          >
-            <QrCode className="w-3.5 h-3.5 text-amber-200" />
-            <span>Scan 2D Serial</span>
-          </button>
-        </div>
+        {showPharmacyTabs && (
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              onClick={() => setIsScannerModalOpen(true)}
+              className="px-3.5 py-2 bg-gradient-to-r from-amber-500 to-rose-600 hover:from-amber-600 hover:to-rose-700 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 shadow transition active:scale-95"
+            >
+              <QrCode className="w-3.5 h-3.5 text-amber-200" />
+              <span>Scan 2D Serial</span>
+            </button>
+          </div>
+        )}
       </div>
 
-      {/* Main Tab Strip Navigation */}
-      <div className="flex overflow-x-auto pb-1 gap-1.5 bg-slate-900/90 backdrop-blur-md p-1.5 rounded-2xl border border-slate-800 text-xs font-bold shadow-md">
-        <button
-          onClick={() => setActiveTab('pharmacy')}
-          className={`px-3.5 py-2 rounded-xl transition flex items-center gap-2 shrink-0 ${
-            activeTab === 'pharmacy'
-              ? 'bg-amber-600 text-white shadow-sm'
-              : 'text-slate-300 hover:text-white hover:bg-slate-800'
-          }`}
-        >
-          <Pill className="w-3.5 h-3.5" />
-          <span>Medicine Stock</span>
-        </button>
+      {/* Main Tab Strip Navigation (Strictly scoped by role) */}
+      <div className="flex overflow-x-auto pb-1 gap-1.5 bg-slate-900/90 backdrop-blur-md p-1.5 rounded-2xl text-xs font-bold shadow-md">
+        {showPharmacyTabs && (
+          <>
+            <button
+              onClick={() => setActiveTab('pharmacy')}
+              className={`px-3.5 py-2 rounded-xl transition flex items-center gap-2 shrink-0 cursor-pointer ${
+                activeTab === 'pharmacy'
+                  ? 'bg-amber-600 text-white shadow-sm'
+                  : 'text-slate-300 hover:text-white hover:bg-slate-800'
+              }`}
+            >
+              <Pill className="w-3.5 h-3.5" />
+              <span>Medicine Stock</span>
+            </button>
 
-        <button
-          onClick={() => setActiveTab('forecasting')}
-          className={`px-3.5 py-2 rounded-xl transition flex items-center gap-2 shrink-0 ${
-            activeTab === 'forecasting'
-              ? 'bg-[#00A88F] text-white shadow-sm'
-              : 'text-slate-300 hover:text-white hover:bg-slate-800'
-          }`}
-        >
-          <TrendingUp className="w-3.5 h-3.5 text-teal-300" />
-          <span>Seasonal Demand Forecast</span>
-          <span className="text-[9px] bg-teal-400 text-teal-950 font-black px-1.5 py-0.2 rounded-full uppercase">
-            Recharts
-          </span>
-        </button>
+            <button
+              onClick={() => setActiveTab('forecasting')}
+              className={`px-3.5 py-2 rounded-xl transition flex items-center gap-2 shrink-0 cursor-pointer ${
+                activeTab === 'forecasting'
+                  ? 'bg-[#00A88F] text-white shadow-sm'
+                  : 'text-slate-300 hover:text-white hover:bg-slate-800'
+              }`}
+            >
+              <TrendingUp className="w-3.5 h-3.5 text-teal-300" />
+              <span>Seasonal Demand Forecast</span>
+            </button>
 
-        <button
-          onClick={() => setActiveTab('expiration')}
-          className={`px-3.5 py-2 rounded-xl transition flex items-center gap-2 shrink-0 ${
-            activeTab === 'expiration'
-              ? 'bg-rose-600 text-white shadow-sm'
-              : 'text-slate-300 hover:text-white hover:bg-slate-800'
-          }`}
-        >
-          <Clock className="w-3.5 h-3.5 text-rose-300" />
-          <span>Batch Expiry & FEFO</span>
-          <span className="text-[9px] bg-rose-200 text-rose-950 font-black px-1.5 py-0.2 rounded-full uppercase">
-            Redistribute
-          </span>
-        </button>
+            <button
+              onClick={() => setActiveTab('expiration')}
+              className={`px-3.5 py-2 rounded-xl transition flex items-center gap-2 shrink-0 cursor-pointer ${
+                activeTab === 'expiration'
+                  ? 'bg-rose-600 text-white shadow-sm'
+                  : 'text-slate-300 hover:text-white hover:bg-slate-800'
+              }`}
+            >
+              <Clock className="w-3.5 h-3.5 text-rose-300" />
+              <span>Batch Expiry & FEFO</span>
+            </button>
+          </>
+        )}
 
-        <button
-          onClick={() => setActiveTab('laboratory')}
-          className={`px-3.5 py-2 rounded-xl transition flex items-center gap-2 shrink-0 ${
-            activeTab === 'laboratory'
-              ? 'bg-cyan-600 text-white shadow-sm'
-              : 'text-slate-300 hover:text-white hover:bg-slate-800'
-          }`}
-        >
-          <Microscope className="w-3.5 h-3.5 text-cyan-300" />
-          <span>Specimen Chain of Custody</span>
-          <span className="text-[9px] bg-cyan-200 text-cyan-950 font-black px-1.5 py-0.2 rounded-full uppercase">
-            Drag & Drop
-          </span>
-        </button>
+        {showLabTabs && (
+          <button
+            onClick={() => setActiveTab('laboratory')}
+            className={`px-3.5 py-2 rounded-xl transition flex items-center gap-2 shrink-0 cursor-pointer ${
+              activeTab === 'laboratory'
+                ? 'bg-cyan-600 text-white shadow-sm'
+                : 'text-slate-300 hover:text-white hover:bg-slate-800'
+            }`}
+          >
+            <Microscope className="w-3.5 h-3.5 text-cyan-300" />
+            <span>Specimen Chain of Custody</span>
+          </button>
+        )}
 
-        <button
-          onClick={() => setActiveTab('counterfeit')}
-          className={`px-3.5 py-2 rounded-xl transition flex items-center gap-1.5 shrink-0 ${
-            activeTab === 'counterfeit'
-              ? 'bg-purple-600 text-white shadow-sm'
-              : 'text-slate-300 hover:text-white hover:bg-slate-800'
-          }`}
-        >
-          <ShieldAlert className="w-3.5 h-3.5 text-amber-300" />
-          <span>Counterfeit Sentinel</span>
-        </button>
+        {showPharmacyTabs && (
+          <button
+            onClick={() => setActiveTab('counterfeit')}
+            className={`px-3.5 py-2 rounded-xl transition flex items-center gap-1.5 shrink-0 cursor-pointer ${
+              activeTab === 'counterfeit'
+                ? 'bg-purple-600 text-white shadow-sm'
+                : 'text-slate-300 hover:text-white hover:bg-slate-800'
+            }`}
+          >
+            <ShieldAlert className="w-3.5 h-3.5 text-amber-300" />
+            <span>Counterfeit Sentinel</span>
+          </button>
+        )}
 
         <button
           onClick={() => setActiveTab('referrals')}
-          className={`px-3.5 py-2 rounded-xl transition flex items-center gap-1.5 shrink-0 ${
+          className={`px-3.5 py-2 rounded-xl transition flex items-center gap-1.5 shrink-0 cursor-pointer ${
             activeTab === 'referrals'
               ? 'bg-indigo-600 text-white shadow-sm'
               : 'text-slate-300 hover:text-white hover:bg-slate-800'
@@ -237,33 +250,37 @@ export const PharmacyLabView: React.FC<PharmacyLabViewProps> = ({
           <span>Referral Engine</span>
         </button>
 
-        <button
-          onClick={() => setActiveTab('coldchain')}
-          className={`px-3.5 py-2 rounded-xl transition flex items-center gap-1.5 shrink-0 ${
-            activeTab === 'coldchain'
-              ? 'bg-sky-600 text-white shadow-sm'
-              : 'text-slate-300 hover:text-white hover:bg-slate-800'
-          }`}
-        >
-          <Radio className="w-3.5 h-3.5 text-sky-200" />
-          <span>Solar Cold Chain</span>
-        </button>
+        {showLabTabs && (
+          <>
+            <button
+              onClick={() => setActiveTab('coldchain')}
+              className={`px-3.5 py-2 rounded-xl transition flex items-center gap-1.5 shrink-0 cursor-pointer ${
+                activeTab === 'coldchain'
+                  ? 'bg-sky-600 text-white shadow-sm'
+                  : 'text-slate-300 hover:text-white hover:bg-slate-800'
+              }`}
+            >
+              <Radio className="w-3.5 h-3.5 text-sky-200" />
+              <span>Solar Cold Chain</span>
+            </button>
 
-        <button
-          onClick={() => setActiveTab('benchmarks')}
-          className={`px-3.5 py-2 rounded-xl transition flex items-center gap-1.5 shrink-0 ${
-            activeTab === 'benchmarks'
-              ? 'bg-teal-600 text-white shadow-sm'
-              : 'text-slate-300 hover:text-white hover:bg-slate-800'
-          }`}
-        >
-          <CheckCircle2 className="w-3.5 h-3.5 text-teal-200" />
-          <span>PCR Benchmarks</span>
-        </button>
+            <button
+              onClick={() => setActiveTab('benchmarks')}
+              className={`px-3.5 py-2 rounded-xl transition flex items-center gap-1.5 shrink-0 cursor-pointer ${
+                activeTab === 'benchmarks'
+                  ? 'bg-teal-600 text-white shadow-sm'
+                  : 'text-slate-300 hover:text-white hover:bg-slate-800'
+              }`}
+            >
+              <CheckCircle2 className="w-3.5 h-3.5 text-teal-200" />
+              <span>PCR Benchmarks</span>
+            </button>
+          </>
+        )}
       </div>
 
-      {/* REAL-TIME CRITICAL STOCK ALERT BANNER (WITH CONNECTIVITY SYNC) */}
-      {!stockAlertDismissed && criticalShortageItems.length > 0 && (
+      {/* REAL-TIME CRITICAL STOCK ALERT BANNER (Pharmacy & Super Admin only) */}
+      {showPharmacyTabs && !stockAlertDismissed && criticalShortageItems.length > 0 && (
         <div className="bg-gradient-to-r from-rose-950 via-rose-900 to-slate-900 border-2 border-rose-500 text-white p-4 sm:p-5 rounded-2xl shadow-lg flex flex-col md:flex-row md:items-center justify-between gap-4 animate-in fade-in">
           <div className="flex items-start gap-3.5">
             <div className="w-10 h-10 rounded-xl bg-rose-600 text-white flex items-center justify-center shrink-0 shadow-md">

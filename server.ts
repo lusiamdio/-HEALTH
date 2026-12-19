@@ -282,7 +282,7 @@ async function startServer() {
   app.get("/api/health", (_req, res) => {
     res.json({
       status: "ok",
-      platform: "!HEALTH",
+      platform: "!health",
       timestamp: new Date().toISOString(),
       syncRevision,
       integrations: {
@@ -818,7 +818,7 @@ async function startServer() {
   app.get("/api/sync/status", syncLimiter, (_req, res) => {
     res.json({
       ok: true,
-      platform: "!HEALTH",
+      platform: "!health",
       revision: syncRevision,
       entityCount: syncedLedger.size,
       batchCount: syncReceipts.length,
@@ -924,7 +924,7 @@ async function startServer() {
         byteSize,
         sha256Hash,
         timestamp: nowIso,
-        destinationNode: `!HEALTH ${countryCode} Regional Sync Gateway`,
+        destinationNode: `!health ${countryCode} Regional Sync Gateway`,
       };
 
       syncReceipts.unshift(receipt);
@@ -988,7 +988,7 @@ async function startServer() {
       const ai = getAI();
       if (ai) {
         try {
-          const prompt = `You are the !HEALTH Clinical Triage Engine.
+          const prompt = `You are the !health Clinical Triage Engine.
 Evaluate the patient's inputs:
 - Symptoms: ${symptoms}
 - Duration: ${duration || "Not specified"}
@@ -1112,7 +1112,7 @@ Respond in valid JSON format only:
 
       if (ai) {
         try {
-          const systemInstruction = `You are !HEALTH's compassionate, highly competent clinical assistant.
+          const systemInstruction = `You are !health's compassionate, highly competent clinical assistant.
 Your role is to guide patients and community health workers with calm, clear, culturally grounded healthcare guidance.
 Always maintain clarity, ask appropriate single structured follow-up questions when needed, never provide definitive medical diagnosis, and offer clear clinical escalation when red flags appear.
 User language: ${language}. Respond in ${language} if requested or natural.`;
@@ -1217,7 +1217,7 @@ User language: ${language}. Respond in ${language} if requested or natural.`;
         ts: new Date().toISOString(),
         level: "info",
         event: "server_started",
-        platform: "!HEALTH",
+        platform: "!health",
         port: PORT,
         aiConfigured: Boolean(process.env.GEMINI_API_KEY),
         hmrEnabled: !hmrDisabled && process.env.NODE_ENV !== "production",
@@ -1227,5 +1227,5 @@ User language: ${language}. Respond in ${language} if requested or natural.`;
 }
 
 startServer().catch((err) => {
-  console.error("Failed to start !HEALTH server:", err);
+  console.error("Failed to start !health server:", err);
 });

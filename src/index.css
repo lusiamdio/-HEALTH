@@ -1,15 +1,76 @@
 @import "tailwindcss";
 
-/* Base Accessibility & Refined Surface Styling */
+/* Minimalist Borderless Design System */
 :root {
   color-scheme: light;
+  --surface-canvas: #F3F6F9;
+  --surface-elevated: #FFFFFF;
+  --surface-subtle: #EDF2F6;
+  --surface-shadow-sm: 0 2px 12px -4px rgba(7, 26, 43, 0.06), 0 1px 3px rgba(7, 26, 43, 0.04);
+  --surface-shadow-md: 0 14px 36px -14px rgba(7, 26, 43, 0.12), 0 4px 12px -6px rgba(7, 26, 43, 0.05);
 }
 
+html {
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+}
+
+body {
+  background-color: var(--surface-canvas);
+  color: #0F172A;
+}
+
+/* Crisp keyboard focus indicator for accessibility without resting borders */
 *:focus-visible {
   outline: 2px solid #00A88F;
   outline-offset: 2px;
 }
 
+/* Global Borderless Aesthetic:
+ * Unlayered rule ensures all wireframe borderlines across cards, panels,
+ * headers, sidebars, inputs, tables, and dividers are removed everywhere,
+ * preserving only CSS spinner rings (.animate-spin) and dashed chart swatches.
+ * Accessibility focus indicators continue to use outline (:focus-visible).
+ */
+*:not(.animate-spin):not(.border-dashed):not(.allow-border) {
+  border-width: 0;
+  border-color: transparent;
+}
+
+.divide-y > :not(:first-child),
+.divide-x > :not(:first-child) {
+  border-width: 0;
+  border-color: transparent;
+}
+
+.surface-card {
+  background-color: var(--surface-elevated);
+  box-shadow: var(--surface-shadow-sm);
+}
+
+.surface-card-lg {
+  background-color: var(--surface-elevated);
+  box-shadow: var(--surface-shadow-md);
+}
+
+/* Minimal soft scrollbars */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(100, 116, 139, 0.28);
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(100, 116, 139, 0.45);
+}
+
+/* Subtle keyframes retained for clinical waveforms and live feedback */
 @keyframes ecgDash {
   0% {
     stroke-dashoffset: 1000;
@@ -57,15 +118,6 @@
   }
 }
 
-@keyframes shineBeam {
-  0% {
-    background-position: -200% 0;
-  }
-  100% {
-    background-position: 200% 0;
-  }
-}
-
 @keyframes rippleRing {
   0% {
     transform: scale(0.85);
@@ -105,4 +157,3 @@
 .animate-ripple {
   animation: rippleRing 2.4s cubic-bezier(0, 0.2, 0.8, 1) infinite;
 }
-

@@ -168,7 +168,7 @@ export async function requestHighSecurityClinicalBiometricAccess(
           publicKey: {
             challenge,
             rp: {
-              name: '!HEALTH Clinical Platform',
+              name: '!health Clinical Platform',
               id: window.location.hostname || 'localhost',
             },
             user: {

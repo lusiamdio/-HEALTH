@@ -43,6 +43,7 @@ import { IMAGES } from '../assets/images';
 
 interface DoctorPracticeManagementSuiteProps {
   selectedCountry: CountryConfig;
+  isSuperAdmin?: boolean;
   activeSubTab?: DoctorSubTab;
   onNavigateToTab?: (tab: DoctorSubTab) => void;
   onOpenConsultation?: (patientId?: string) => void;
@@ -76,13 +77,19 @@ const practiceTabToSubTab: Record<PracticeTabType, DoctorSubTab> = {
 
 export const DoctorPracticeManagementSuite: React.FC<DoctorPracticeManagementSuiteProps> = ({
   selectedCountry,
+  isSuperAdmin = false,
   activeSubTab,
   onNavigateToTab,
   onOpenConsultation,
 }) => {
+  const isAllowedPracticeTab = (tab: PracticeTabType) => {
+    if (isSuperAdmin) return true;
+    return tab === 'practice-summary' || tab === 'radiology-overview';
+  };
   const [activePracticeTab, setActivePracticeTab] = useState<PracticeTabType>(() => {
     if (activeSubTab && subTabToPracticeTab[activeSubTab]) {
-      return subTabToPracticeTab[activeSubTab];
+      const candidate = subTabToPracticeTab[activeSubTab];
+      return isAllowedPracticeTab(candidate) ? candidate : 'practice-summary';
     }
     return 'practice-summary';
   });
@@ -90,11 +97,17 @@ export const DoctorPracticeManagementSuite: React.FC<DoctorPracticeManagementSui
   // Keep practice tab in sync with external subtab selection (e.g. from Left Sidebar)
   useEffect(() => {
     if (activeSubTab && subTabToPracticeTab[activeSubTab]) {
-      setActivePracticeTab(subTabToPracticeTab[activeSubTab]);
+      const candidate = subTabToPracticeTab[activeSubTab];
+      if (isAllowedPracticeTab(candidate)) {
+        setActivePracticeTab(candidate);
+      } else {
+        setActivePracticeTab('practice-summary');
+      }
     }
-  }, [activeSubTab]);
+  }, [activeSubTab, isSuperAdmin]);
 
   const handleTabClick = (tab: PracticeTabType) => {
+    if (!isAllowedPracticeTab(tab)) return;
     setActivePracticeTab(tab);
     onNavigateToTab?.(practiceTabToSubTab[tab]);
   };
@@ -359,57 +372,61 @@ export const DoctorPracticeManagementSuite: React.FC<DoctorPracticeManagementSui
           <span>Radiology Overview</span>
         </button>
 
-        <button
-          type="button"
-          onClick={() => handleTabClick('pharmacy-overview')}
-          className={`px-4 py-2.5 rounded-xl transition flex items-center gap-2 cursor-pointer whitespace-nowrap ${
-            activePracticeTab === 'pharmacy-overview'
-              ? 'bg-[#071A2B] text-white shadow-sm'
-              : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
-          }`}
-        >
-          <Pill className="w-3.5 h-3.5 text-amber-400" />
-          <span>Pharmacy Overview</span>
-        </button>
+        {isSuperAdmin && (
+          <>
+            <button
+              type="button"
+              onClick={() => handleTabClick('pharmacy-overview')}
+              className={`px-4 py-2.5 rounded-xl transition flex items-center gap-2 cursor-pointer whitespace-nowrap ${
+                activePracticeTab === 'pharmacy-overview'
+                  ? 'bg-[#071A2B] text-white shadow-sm'
+                  : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
+              }`}
+            >
+              <Pill className="w-3.5 h-3.5 text-amber-400" />
+              <span>Pharmacy Overview</span>
+            </button>
 
-        <button
-          type="button"
-          onClick={() => handleTabClick('lab-overview')}
-          className={`px-4 py-2.5 rounded-xl transition flex items-center gap-2 cursor-pointer whitespace-nowrap ${
-            activePracticeTab === 'lab-overview'
-              ? 'bg-[#071A2B] text-white shadow-sm'
-              : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
-          }`}
-        >
-          <Microscope className="w-3.5 h-3.5 text-cyan-400" />
-          <span>Lab Overview</span>
-        </button>
+            <button
+              type="button"
+              onClick={() => handleTabClick('lab-overview')}
+              className={`px-4 py-2.5 rounded-xl transition flex items-center gap-2 cursor-pointer whitespace-nowrap ${
+                activePracticeTab === 'lab-overview'
+                  ? 'bg-[#071A2B] text-white shadow-sm'
+                  : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
+              }`}
+            >
+              <Microscope className="w-3.5 h-3.5 text-cyan-400" />
+              <span>Lab Overview</span>
+            </button>
 
-        <button
-          type="button"
-          onClick={() => handleTabClick('chw-overview')}
-          className={`px-4 py-2.5 rounded-xl transition flex items-center gap-2 cursor-pointer whitespace-nowrap ${
-            activePracticeTab === 'chw-overview'
-              ? 'bg-[#071A2B] text-white shadow-sm'
-              : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
-          }`}
-        >
-          <Users className="w-3.5 h-3.5 text-emerald-400" />
-          <span>CHW Overview</span>
-        </button>
+            <button
+              type="button"
+              onClick={() => handleTabClick('chw-overview')}
+              className={`px-4 py-2.5 rounded-xl transition flex items-center gap-2 cursor-pointer whitespace-nowrap ${
+                activePracticeTab === 'chw-overview'
+                  ? 'bg-[#071A2B] text-white shadow-sm'
+                  : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
+              }`}
+            >
+              <Users className="w-3.5 h-3.5 text-emerald-400" />
+              <span>CHW Overview</span>
+            </button>
 
-        <button
-          type="button"
-          onClick={() => handleTabClick('epidemic-overview')}
-          className={`px-4 py-2.5 rounded-xl transition flex items-center gap-2 cursor-pointer whitespace-nowrap ${
-            activePracticeTab === 'epidemic-overview'
-              ? 'bg-[#071A2B] text-white shadow-sm'
-              : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
-          }`}
-        >
-          <Globe className="w-3.5 h-3.5 text-blue-400" />
-          <span>Epidemic Overview</span>
-        </button>
+            <button
+              type="button"
+              onClick={() => handleTabClick('epidemic-overview')}
+              className={`px-4 py-2.5 rounded-xl transition flex items-center gap-2 cursor-pointer whitespace-nowrap ${
+                activePracticeTab === 'epidemic-overview'
+                  ? 'bg-[#071A2B] text-white shadow-sm'
+                  : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
+              }`}
+            >
+              <Globe className="w-3.5 h-3.5 text-blue-400" />
+              <span>Epidemic Overview</span>
+            </button>
+          </>
+        )}
       </div>
 
       {/* ======================================================== */}

@@ -1,5 +1,5 @@
 /**
- * !HEALTH Offline-First Synchronization Engine
+ * !health Offline-First Synchronization Engine
  *
  * Features:
  * - Persistent offline outbox queue in localStorage
@@ -361,7 +361,7 @@ export async function flushSyncOutbox(options: {
       formattedSize: formatByteSize(data.receipt?.byteSize || byteSize),
       sha256Hash: receiptSha,
       hashStatus: 'VERIFIED',
-      destinationNode: data.receipt?.destinationNode || `!HEALTH ${countryCode} Regional Sync Gateway`,
+      destinationNode: data.receipt?.destinationNode || `!health ${countryCode} Regional Sync Gateway`,
       transmissionProtocol: 'mTLS 1.3 / Cellular Edge',
       operatorRole: operatorLabel,
       status: 'SYNCHRONIZED',
@@ -490,7 +490,7 @@ export async function pushDhis2DataValueSet(input: {
           ? `DHIS2 Live /api/dataValueSets (${input.orgUnit})`
           : `DHIS2 Preview /api/dataValueSets (${input.orgUnit})`,
       transmissionProtocol: 'mTLS 1.3 / Cellular Edge',
-      operatorRole: input.operatorLabel || '!HEALTH Interoperability Sync',
+      operatorRole: input.operatorLabel || '!health Interoperability Sync',
       status: 'SYNCHRONIZED',
     });
   }
@@ -540,7 +540,7 @@ export async function importDhis2Tracker(input: {
           ? 'DHIS2 Live /api/tracker'
           : 'DHIS2 Preview /api/tracker',
       transmissionProtocol: 'mTLS 1.3 / Cellular Edge',
-      operatorRole: input.operatorLabel || '!HEALTH Tracker Sync',
+      operatorRole: input.operatorLabel || '!health Tracker Sync',
       status: 'SYNCHRONIZED',
     });
   }

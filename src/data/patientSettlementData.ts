@@ -9,7 +9,7 @@ export const DOCTORS_ROSTER: DoctorConsultationListing[] = [
     id: 'DOC-001',
     name: 'Dr. Simao Lusimadio',
     specialty: 'Primary Care & Chronic Hypertension',
-    hospital: '!Health Virtual Clinic & Nairobi Outpost',
+    hospital: '!health Virtual Clinic & Nairobi Outpost',
     country: 'Kenya',
     registrationNumber: 'KMPDC-LIC-84920',
     feeAmount: 1500,

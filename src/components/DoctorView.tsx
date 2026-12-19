@@ -50,6 +50,7 @@ export type { DoctorSubTab };
 interface DoctorViewProps {
   currentPatient: PatientRecord;
   selectedCountry: CountryConfig;
+  isSuperAdmin?: boolean;
   onOpenImaging: () => void;
   onEscalateToEmergency: () => void;
   activeToolTrigger?: string | null;
@@ -60,6 +61,7 @@ interface DoctorViewProps {
 export const DoctorView: React.FC<DoctorViewProps> = ({
   currentPatient,
   selectedCountry,
+  isSuperAdmin = false,
   onOpenImaging,
   onEscalateToEmergency,
   activeToolTrigger,
@@ -293,7 +295,7 @@ export const DoctorView: React.FC<DoctorViewProps> = ({
       title: `SOAP Encounter Note Sealed: ${selectedQueuePatient.patientName}`,
       patientId: selectedQueuePatient.id,
       patientName: selectedQueuePatient.patientName,
-      content: `Clinical encounter completed. Diagnostic note recorded with cryptographic SHA-256 hash on the !Health ledger.`,
+      content: `Clinical encounter completed. Diagnostic note recorded with cryptographic SHA-256 hash on the !health ledger.`,
       priority: 'routine',
     });
     setTimeout(() => setNoteCommitSuccess(false), 4000);
@@ -360,6 +362,7 @@ export const DoctorView: React.FC<DoctorViewProps> = ({
       {internalMode === 'practice-management' ? (
         <DoctorPracticeManagementSuite
           selectedCountry={selectedCountry}
+          isSuperAdmin={isSuperAdmin}
           activeSubTab={externalSubTab}
           onNavigateToTab={(tab) => onSubTabChange?.(tab)}
           onOpenConsultation={(patientId) => {

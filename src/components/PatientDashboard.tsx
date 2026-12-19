@@ -123,7 +123,7 @@ export const PatientDashboard: React.FC<PatientDashboardProps> = ({
       id: 'APT-0912',
       doctor: 'Dr. Simao Lusimadio',
       specialty: 'Primary Care & Hypertension Review',
-      hospital: '!Health Virtual Outpost',
+      hospital: '!health Virtual Outpost',
       date: 'Tomorrow, Sep 25',
       time: '10:30 AM',
       type: 'telehealth' as const,

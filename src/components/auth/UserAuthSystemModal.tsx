@@ -146,8 +146,8 @@ export const UserAuthSystemModal: React.FC<UserAuthSystemModalProps> = ({
         type: 'verification',
         to: email,
         code: result.verificationCode,
-        title: 'Verify your !HEALTH Sovereign Identity',
-        body: `Welcome to !HEALTH, ${fullName}. Please enter code ${result.verificationCode} or click the 1-click verify button below to verify your clinical identity.`,
+        title: 'Verify your !health Sovereign Identity',
+        body: `Welcome to !health, ${fullName}. Please enter code ${result.verificationCode} or click the 1-click verify button below to verify your clinical identity.`,
       });
       setSuccessMessage(`Account created! A 6-digit verification code has been dispatched to ${email}.`);
       setMode('verify-email');
@@ -195,7 +195,7 @@ export const UserAuthSystemModal: React.FC<UserAuthSystemModalProps> = ({
         type: 'verification',
         to: email,
         code: res.code,
-        title: 'New Verification Code - !HEALTH Identity',
+        title: 'New Verification Code - !health Identity',
         body: `Your new 6-digit verification code is: ${res.code}. Valid for 24 hours.`,
       });
       setSuccessMessage(`New code sent to ${email}. Check your simulated inbox preview below.`);
@@ -226,7 +226,7 @@ export const UserAuthSystemModal: React.FC<UserAuthSystemModalProps> = ({
             type: 'verification',
             to: email,
             code: res.code,
-            title: 'Verify your !HEALTH Sovereign Identity',
+            title: 'Verify your !health Sovereign Identity',
             body: `Your account requires email verification. Your 6-digit verification code is ${res.code}.`,
           });
         }
@@ -264,7 +264,7 @@ export const UserAuthSystemModal: React.FC<UserAuthSystemModalProps> = ({
         type: 'reset',
         to: email,
         code: res.resetCode,
-        title: '!HEALTH Password Reset Authorization',
+        title: '!health Password Reset Authorization',
         body: `A password reset request was initiated for ${email}. Use code ${res.resetCode} to establish a new password.`,
       });
       setResetStep(2);
@@ -314,14 +314,11 @@ export const UserAuthSystemModal: React.FC<UserAuthSystemModalProps> = ({
 
         {/* Modal Header */}
         <div className="p-5 sm:p-6 bg-[#071A2B] text-white flex items-center justify-between border-b border-slate-800">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-[#00A88F] to-teal-700 flex items-center justify-center text-white font-black font-['Manrope'] text-sm shadow-md">
-              !H
-            </div>
+          <div className="flex items-center">
             <div>
               <div className="flex items-center gap-2">
                 <span className="font-['Manrope'] font-black text-lg text-white tracking-tight">
-                  <span className="text-[#00A88F]">!</span>Health Authentication Gate
+                  <span className="text-[#00A88F]">!</span>health Authentication Gate
                 </span>
                 <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-teal-950 text-teal-300 border border-teal-500/30">
                   AAL3 SECURE
@@ -346,17 +343,17 @@ export const UserAuthSystemModal: React.FC<UserAuthSystemModalProps> = ({
           </button>
         </div>
 
-        {/* Mode Switcher Tabs */}
-        <div className="flex border-b border-slate-200 bg-slate-50 text-xs font-bold">
+        {/* Mode Switcher Tabs (borderless) */}
+        <div className="flex p-1.5 gap-1 bg-slate-100 text-xs font-semibold">
           <button
             type="button"
             onClick={() => {
               setMode('login');
               setErrorMessage(null);
             }}
-            className={`flex-1 py-3 text-center transition cursor-pointer flex items-center justify-center gap-1.5 ${
+            className={`flex-1 py-2.5 rounded-xl text-center transition cursor-pointer flex items-center justify-center gap-1.5 ${
               mode === 'login'
-                ? 'bg-white text-slate-900 border-b-2 border-[#00A88F] shadow-2xs'
+                ? 'bg-white text-slate-900 shadow-xs'
                 : 'text-slate-500 hover:text-slate-900'
             }`}
           >
@@ -369,9 +366,9 @@ export const UserAuthSystemModal: React.FC<UserAuthSystemModalProps> = ({
               setMode('register');
               setErrorMessage(null);
             }}
-            className={`flex-1 py-3 text-center transition cursor-pointer flex items-center justify-center gap-1.5 ${
+            className={`flex-1 py-2.5 rounded-xl text-center transition cursor-pointer flex items-center justify-center gap-1.5 ${
               mode === 'register'
-                ? 'bg-white text-slate-900 border-b-2 border-[#00A88F] shadow-2xs'
+                ? 'bg-white text-slate-900 shadow-xs'
                 : 'text-slate-500 hover:text-slate-900'
             }`}
           >
@@ -384,9 +381,9 @@ export const UserAuthSystemModal: React.FC<UserAuthSystemModalProps> = ({
               setMode('verify-email');
               setErrorMessage(null);
             }}
-            className={`flex-1 py-3 text-center transition cursor-pointer flex items-center justify-center gap-1.5 ${
+            className={`flex-1 py-2.5 rounded-xl text-center transition cursor-pointer flex items-center justify-center gap-1.5 ${
               mode === 'verify-email'
-                ? 'bg-white text-slate-900 border-b-2 border-[#00A88F] shadow-2xs'
+                ? 'bg-white text-slate-900 shadow-xs'
                 : 'text-slate-500 hover:text-slate-900'
             }`}
           >
@@ -399,9 +396,9 @@ export const UserAuthSystemModal: React.FC<UserAuthSystemModalProps> = ({
               setMode('forgot-password');
               setErrorMessage(null);
             }}
-            className={`flex-1 py-3 text-center transition cursor-pointer flex items-center justify-center gap-1.5 ${
+            className={`flex-1 py-2.5 rounded-xl text-center transition cursor-pointer flex items-center justify-center gap-1.5 ${
               mode === 'forgot-password'
-                ? 'bg-white text-slate-900 border-b-2 border-[#00A88F] shadow-2xs'
+                ? 'bg-white text-slate-900 shadow-xs'
                 : 'text-slate-500 hover:text-slate-900'
             }`}
           >
@@ -553,7 +550,7 @@ export const UserAuthSystemModal: React.FC<UserAuthSystemModalProps> = ({
                 disabled={isLoading}
                 className="w-full py-3 bg-[#00A88F] hover:bg-[#008f7a] text-white font-extrabold text-xs rounded-xl shadow-md transition active:scale-98 cursor-pointer flex items-center justify-center gap-2"
               >
-                <span>{isLoading ? 'Verifying Credentials...' : 'Sign In to !HEALTH'}</span>
+                <span>{isLoading ? 'Verifying Credentials...' : 'Sign In to !health'}</span>
                 <ArrowRight className="w-4 h-4" />
               </button>
 
@@ -605,17 +602,19 @@ export const UserAuthSystemModal: React.FC<UserAuthSystemModalProps> = ({
                   <select
                     value={selectedRole}
                     onChange={(e) => setSelectedRole(e.target.value as UserRole)}
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-xs font-bold text-slate-900 focus:outline-none focus:border-[#00A88F] cursor-pointer"
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-slate-100 text-xs font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#00A88F]/40 cursor-pointer"
                   >
-                    <option value="doctor">Doctor / Clinician (L3)</option>
-                    <option value="patient">Patient & Family (L1)</option>
-                    <option value="chw">Community Health Worker (L2)</option>
-                    <option value="pharmacist">Pharmacist & Cold-Chain (L2)</option>
-                    <option value="lab">Diagnostic Laboratory (L2)</option>
-                    <option value="government">National Command Center (L4)</option>
-                    <option value="researcher">Health Data Lab (L3)</option>
-                    <option value="admin">Super Admin & AI Ethics (L5)</option>
+                    <option value="patient">Patient & Family</option>
+                    <option value="doctor">Doctor / Clinician</option>
+                    <option value="chw">Community Health Worker</option>
+                    <option value="pharmacist">Pharmacist & Cold-Chain</option>
+                    <option value="lab">Diagnostic Laboratory</option>
+                    <option value="government">National Command Center</option>
+                    <option value="researcher">Health Data Lab</option>
                   </select>
+                  <p className="text-[11px] text-slate-500">
+                    Super Admin accounts are provisioned exclusively by an existing Super Admin.
+                  </p>
                 </div>
 
                 <div className="space-y-1">

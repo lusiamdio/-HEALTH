@@ -13,6 +13,8 @@ import {
   Eye,
 } from 'lucide-react';
 
+import { useIsMobileOrTablet } from '../utils/device';
+
 interface BiometricAuthModalProps {
   isOpen: boolean;
   onClose: () => void;
@@ -28,6 +30,7 @@ export const BiometricAuthModal: React.FC<BiometricAuthModalProps> = ({
   patientName,
   nationalHealthId,
 }) => {
+  const isMobileOrTablet = useIsMobileOrTablet();
   const [authMethod, setAuthMethod] = useState<'fingerprint' | 'face'>('fingerprint');
   const [scanState, setScanState] = useState<'idle' | 'scanning' | 'verifying' | 'success'>('idle');
   const [progress, setProgress] = useState<number>(0);
@@ -45,7 +48,7 @@ export const BiometricAuthModal: React.FC<BiometricAuthModalProps> = ({
     }
   }, [isOpen]);
 
-  if (!isOpen) return null;
+  if (!isOpen || !isMobileOrTablet) return null;
 
   const startBiometricScan = () => {
     setScanState('scanning');

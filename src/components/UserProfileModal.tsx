@@ -42,6 +42,7 @@ interface UserProfileModalProps {
   isOpen: boolean;
   onClose: () => void;
   currentUser: UserAccount;
+  isSuperAdmin?: boolean;
   allUsers: UserAccount[];
   onUpdateUser: (updated: UserAccount) => void;
   onSwitchUser: (userId: string) => void;
@@ -55,6 +56,7 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
   isOpen,
   onClose,
   currentUser,
+  isSuperAdmin = false,
   allUsers,
   onUpdateUser,
   onSwitchUser,
@@ -259,50 +261,50 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
           )}
         </div>
 
-        {/* Navigation Tabs */}
-        <div className="bg-slate-100 px-4 sm:px-6 border-b border-slate-200 flex overflow-x-auto gap-1 text-xs font-bold scrollbar-none">
+        {/* Navigation Tabs (borderless) */}
+        <div className="bg-slate-100 p-2 px-4 sm:px-6 flex overflow-x-auto gap-1 text-xs font-semibold scrollbar-none">
           <button
             onClick={() => setActiveTab('overview')}
-            className={`py-3 px-3 border-b-2 transition whitespace-nowrap flex items-center gap-1.5 ${
+            className={`py-2 px-3.5 rounded-xl transition whitespace-nowrap flex items-center gap-1.5 cursor-pointer ${
               activeTab === 'overview'
-                ? 'border-[#00A88F] text-[#00A88F]'
-                : 'border-transparent text-slate-600 hover:text-slate-900'
+                ? 'bg-white text-[#00A88F] shadow-xs'
+                : 'text-slate-600 hover:text-slate-900'
             }`}
           >
             <User className="w-3.5 h-3.5" />
-            <span>Profile & Account</span>
+            <span>Profile &amp; Account</span>
           </button>
 
           <button
             onClick={() => setActiveTab('notes')}
-            className={`py-3 px-3 border-b-2 transition whitespace-nowrap flex items-center gap-1.5 ${
+            className={`py-2 px-3.5 rounded-xl transition whitespace-nowrap flex items-center gap-1.5 cursor-pointer ${
               activeTab === 'notes'
-                ? 'border-[#00A88F] text-[#00A88F]'
-                : 'border-transparent text-slate-600 hover:text-slate-900'
+                ? 'bg-white text-[#00A88F] shadow-xs'
+                : 'text-slate-600 hover:text-slate-900'
             }`}
           >
             <BookOpen className="w-3.5 h-3.5" />
-            <span>My Field Journal & Notes ({currentUser.createdNotes.length})</span>
+            <span>My Field Journal &amp; Notes ({currentUser.createdNotes.length})</span>
           </button>
 
           <button
             onClick={() => setActiveTab('gamification')}
-            className={`py-3 px-3 border-b-2 transition whitespace-nowrap flex items-center gap-1.5 ${
+            className={`py-2 px-3.5 rounded-xl transition whitespace-nowrap flex items-center gap-1.5 cursor-pointer ${
               activeTab === 'gamification'
-                ? 'border-[#00A88F] text-[#00A88F]'
-                : 'border-transparent text-slate-600 hover:text-slate-900'
+                ? 'bg-white text-[#00A88F] shadow-xs'
+                : 'text-slate-600 hover:text-slate-900'
             }`}
           >
             <Award className="w-3.5 h-3.5 text-amber-500" />
-            <span>Clinical XP & Badges</span>
+            <span>Clinical XP &amp; Badges</span>
           </button>
 
           <button
             onClick={() => setActiveTab('bookmarks')}
-            className={`py-3 px-3 border-b-2 transition whitespace-nowrap flex items-center gap-1.5 ${
+            className={`py-2 px-3.5 rounded-xl transition whitespace-nowrap flex items-center gap-1.5 cursor-pointer ${
               activeTab === 'bookmarks'
-                ? 'border-[#00A88F] text-[#00A88F]'
-                : 'border-transparent text-slate-600 hover:text-slate-900'
+                ? 'bg-white text-[#00A88F] shadow-xs'
+                : 'text-slate-600 hover:text-slate-900'
             }`}
           >
             <Tag className="w-3.5 h-3.5" />
@@ -311,10 +313,10 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
 
           <button
             onClick={() => setActiveTab('settings')}
-            className={`py-3 px-3 border-b-2 transition whitespace-nowrap flex items-center gap-1.5 ${
+            className={`py-2 px-3.5 rounded-xl transition whitespace-nowrap flex items-center gap-1.5 cursor-pointer ${
               activeTab === 'settings'
-                ? 'border-[#00A88F] text-[#00A88F]'
-                : 'border-transparent text-slate-600 hover:text-slate-900'
+                ? 'bg-white text-[#00A88F] shadow-xs'
+                : 'text-slate-600 hover:text-slate-900'
             }`}
           >
             <Settings className="w-3.5 h-3.5" />
@@ -502,42 +504,44 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
                 </form>
               )}
 
-              {/* Quick Switch Switcher */}
-              <div className="space-y-3 pt-4 border-t border-slate-200">
-                <span className="text-xs font-bold text-slate-800 uppercase tracking-wider block">
-                  Quick Switch Between Demo Profiles:
-                </span>
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-                  {allUsers.map((user) => (
-                    <div
-                      key={user.id}
-                      onClick={() => onSwitchUser(user.id)}
-                      className={`p-3 rounded-2xl border transition cursor-pointer flex items-center gap-2.5 ${
-                        user.id === currentUser.id
-                          ? 'border-[#00A88F] bg-teal-50/50 shadow-xs'
-                          : 'border-slate-200 bg-white hover:border-slate-300'
-                      }`}
-                    >
-                      <div className="w-8 h-8 rounded-xl bg-slate-200 overflow-hidden shrink-0 flex items-center justify-center">
-                        {user.avatarUrl ? (
-                          <SafeImage
-                            src={user.avatarUrl}
-                            alt={user.fullName}
-                            className="w-full h-full object-cover"
-                            fallback={<User className="w-5 h-5 text-slate-500" />}
-                          />
-                        ) : (
-                          <User className="w-5 h-5 text-slate-500" />
-                        )}
+              {/* Account Switcher: Strictly Super Admin Only */}
+              {isSuperAdmin && (
+                <div className="space-y-3 pt-4 border-t border-slate-200">
+                  <span className="text-xs font-bold text-slate-800 uppercase tracking-wider block">
+                    Super Admin · Switch Active User Account
+                  </span>
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                    {allUsers.map((user) => (
+                      <div
+                        key={user.id}
+                        onClick={() => onSwitchUser(user.id)}
+                        className={`p-3 rounded-2xl border transition cursor-pointer flex items-center gap-2.5 ${
+                          user.id === currentUser.id
+                            ? 'border-[#00A88F] bg-teal-50/50 shadow-xs'
+                            : 'border-slate-200 bg-white hover:border-slate-300'
+                        }`}
+                      >
+                        <div className="w-8 h-8 rounded-xl bg-slate-200 overflow-hidden shrink-0 flex items-center justify-center">
+                          {user.avatarUrl ? (
+                            <SafeImage
+                              src={user.avatarUrl}
+                              alt={user.fullName}
+                              className="w-full h-full object-cover"
+                              fallback={<User className="w-5 h-5 text-slate-500" />}
+                            />
+                          ) : (
+                            <User className="w-5 h-5 text-slate-500" />
+                          )}
+                        </div>
+                        <div className="truncate">
+                          <p className="text-xs font-bold text-slate-900 truncate">{user.fullName}</p>
+                          <span className="text-[10px] text-slate-500 capitalize">{user.role}</span>
+                        </div>
                       </div>
-                      <div className="truncate">
-                        <p className="text-xs font-bold text-slate-900 truncate">{user.fullName}</p>
-                        <span className="text-[10px] text-slate-500 capitalize">{user.role}</span>
-                      </div>
-                    </div>
-                  ))}
+                    ))}
+                  </div>
                 </div>
-              </div>
+              )}
             </div>
           )}
 

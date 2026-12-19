@@ -14,8 +14,8 @@ export default defineConfig(() => {
         includeAssets: ['favicon.svg', 'apple-touch-icon.png'],
         manifest: {
           id: '/',
-          name: '!HEALTH Clinical Platform',
-          short_name: '!Health',
+          name: '!health Clinical Platform',
+          short_name: '!health',
           description:
             'Unified clinical intelligence, diagnostics, offline-first synchronization, and healthcare access platform.',
           theme_color: '#040C14',

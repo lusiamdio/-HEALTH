@@ -677,6 +677,7 @@ export function registerUser(details: {
   nationalHealthIdOrLicense?: string;
   language?: AfricanLanguage;
   offlineFirstMode?: boolean;
+  allowPrivilegedRole?: boolean;
 }): { success: boolean; user?: UserAccount; verificationCode?: string; error?: string } {
   const cleanEmail = details.email.toLowerCase().trim();
   if (!cleanEmail) {
@@ -684,6 +685,12 @@ export function registerUser(details: {
   }
   if (!details.password || details.password.length < 8) {
     return { success: false, error: 'Password must be at least 8 characters long.' };
+  }
+  if (details.role === 'admin' && !details.allowPrivilegedRole) {
+    return {
+      success: false,
+      error: 'Super Admin accounts can only be provisioned by an existing Super Admin.',
+    };
   }
 
   const users = loadAllUserAccounts();
@@ -704,7 +711,7 @@ export function registerUser(details: {
     countryName: details.countryName || 'Kenya',
     healthFacility: details.healthFacility?.trim() || 'District Health Facility',
     nationalHealthIdOrLicense: details.nationalHealthIdOrLicense?.trim() || `LIC-${details.countryCode}-${Math.floor(10000 + Math.random() * 90000)}`,
-    bio: `Registered ${details.role} providing clinical care on the !HEALTH platform.`,
+    bio: `Registered ${details.role} providing clinical care on the !health platform.`,
     joinedDate: new Date().toLocaleDateString('en-US', { month: 'short', year: 'numeric' }),
     password: createHashedPassword(details.password, cleanEmail),
     emailVerified: false,
@@ -733,7 +740,7 @@ export function registerUser(details: {
         {
           id: 'b-welcome',
           title: 'Sovereign Grid Member',
-          description: 'Enrolled in !HEALTH cryptographic clinical ledger',
+          description: 'Enrolled in !health cryptographic clinical ledger',
           icon: 'CheckCircle2',
           unlockedAt: new Date().toISOString().split('T')[0],
         },
@@ -744,7 +751,7 @@ export function registerUser(details: {
     createdNotes: [
       {
         id: `note-init-${Date.now()}`,
-        title: 'Account Initialized on !HEALTH',
+        title: 'Account Initialized on !health',
         category: 'personal',
         content: 'Your clinical identity is enrolled. Please complete email verification to unlock all multi-node synchronization features.',
         createdAt: new Date().toLocaleString(),

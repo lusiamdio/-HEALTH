@@ -36,6 +36,7 @@ interface RoleOnboardingModalProps {
   isOpen: boolean;
   onClose: () => void;
   currentRole: UserRole;
+  isSuperAdmin?: boolean;
   onSelectRoleAndRedirect: (role: UserRole) => void;
   selectedCountry: CountryConfig;
 }
@@ -44,6 +45,7 @@ export const RoleOnboardingModal: React.FC<RoleOnboardingModalProps> = ({
   isOpen,
   onClose,
   currentRole,
+  isSuperAdmin = false,
   onSelectRoleAndRedirect,
   selectedCountry,
 }) => {
@@ -76,21 +78,26 @@ export const RoleOnboardingModal: React.FC<RoleOnboardingModalProps> = ({
     'researcher',
   ];
 
-  const filteredRoles = allRoleKeys.filter((roleKey) => {
-    if (selectedFilter === 'all') return true;
-    if (selectedFilter === 'clinical') {
-      return ['doctor', 'pharmacist', 'lab'].includes(roleKey);
-    }
-    if (selectedFilter === 'community') {
-      return ['patient', 'chw'].includes(roleKey);
-    }
-    if (selectedFilter === 'leadership') {
-      return ['government', 'admin', 'researcher'].includes(roleKey);
-    }
-    return true;
-  });
+  const filteredRoles = isSuperAdmin
+    ? allRoleKeys.filter((roleKey) => {
+        if (selectedFilter === 'all') return true;
+        if (selectedFilter === 'clinical') {
+          return ['doctor', 'pharmacist', 'lab'].includes(roleKey);
+        }
+        if (selectedFilter === 'community') {
+          return ['patient', 'chw'].includes(roleKey);
+        }
+        if (selectedFilter === 'leadership') {
+          return ['government', 'admin', 'researcher'].includes(roleKey);
+        }
+        return true;
+      })
+    : [currentRole];
 
   const handleRoleSelection = (role: UserRole) => {
+    if (!isSuperAdmin && role !== currentRole) {
+      return;
+    }
     setActivePreviewRole(role);
     setIsRedirecting(true);
     setRedirectTarget(SYSTEM_ROLE_DEFINITIONS[role].title);
@@ -100,10 +107,10 @@ export const RoleOnboardingModal: React.FC<RoleOnboardingModalProps> = ({
       onSelectRoleAndRedirect(role);
       setIsRedirecting(false);
       onClose();
-    }, 450);
+    }, 350);
   };
 
-  const previewDef: RoleDefinition = SYSTEM_ROLE_DEFINITIONS[activePreviewRole] || SYSTEM_ROLE_DEFINITIONS.patient;
+  const previewDef: RoleDefinition = SYSTEM_ROLE_DEFINITIONS[isSuperAdmin ? activePreviewRole : currentRole] || SYSTEM_ROLE_DEFINITIONS.patient;
 
   return (
     <div className="w-full min-h-[calc(100vh-4rem)] bg-slate-900/40 py-6 px-4 sm:px-6 lg:px-8 animate-in fade-in duration-200">
@@ -119,8 +126,8 @@ export const RoleOnboardingModal: React.FC<RoleOnboardingModalProps> = ({
             <span>Back to Workspace</span>
           </button>
           <div className="flex items-center gap-2">
-            <span className="text-xs font-bold text-white">!HEALTH Role Onboarding</span>
-            <span className="text-[10px] px-2 py-0.5 rounded-full bg-teal-950 text-teal-300 font-mono">10 Perspectives</span>
+            <span className="text-xs font-bold text-white">!health Role Management</span>
+            <span className="text-[10px] px-2 py-0.5 rounded-full bg-teal-950 text-teal-300 font-mono">8 Roles</span>
           </div>
         </div>
 
@@ -132,7 +139,7 @@ export const RoleOnboardingModal: React.FC<RoleOnboardingModalProps> = ({
               <div>
                 <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-teal-900/60 border border-teal-500/30 text-teal-300 text-xs font-semibold mb-2">
                   <Sparkles className="w-3.5 h-3.5 text-teal-400" />
-                  <span>!HEALTH Sovereign Role Onboarding</span>
+                  <span>!health Sovereign Role Onboarding</span>
                 </div>
                 <h2 className="text-xl sm:text-2xl font-black font-['Manrope'] text-white">
                   Select Your Role to Access Specialized Clinical Tools
@@ -147,7 +154,7 @@ export const RoleOnboardingModal: React.FC<RoleOnboardingModalProps> = ({
             <div className="flex flex-wrap items-center gap-2 mt-6 pt-4 border-t border-slate-800">
               <span className="text-xs text-slate-400 font-medium mr-2">Filter Roles:</span>
               {[
-                { id: 'all', label: 'All 10 Perspectives' },
+                { id: 'all', label: 'All 8 Roles' },
                 { id: 'clinical', label: 'Clinicians & Diagnostics' },
                 { id: 'community', label: 'Patient & Community' },
                 { id: 'leadership', label: 'Command & Governance' },

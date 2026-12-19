@@ -85,7 +85,7 @@ export const OfflineSyncAuditModal: React.FC<OfflineSyncAuditModalProps> = ({
   const handleDownloadReport = () => {
     try {
       const payload = {
-        platform: '!HEALTH',
+        platform: '!health',
         generatedAt: new Date().toISOString(),
         summary: {
           totalBatches: logs.length,
@@ -152,7 +152,7 @@ export const OfflineSyncAuditModal: React.FC<OfflineSyncAuditModalProps> = ({
               <div>
                 <div className="flex items-center gap-2">
                   <h3 className="text-base font-bold text-white font-['Manrope']">
-                    !HEALTH Cloud Sync Audit Log
+                    !health Cloud Sync Audit Log
                   </h3>
                   <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 font-bold uppercase">
                     Zero-Knowledge Proof

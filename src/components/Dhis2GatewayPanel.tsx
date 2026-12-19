@@ -96,7 +96,7 @@ export const Dhis2GatewayPanel: React.FC = () => {
           { dataElement: 'fbfJHSPpQDg', value: '12' },
           { dataElement: 'cYeuwXTCPkU', value: '8' },
         ],
-        operatorLabel: '!HEALTH Sync Audit Console',
+        operatorLabel: '!health Sync Audit Console',
       });
       if (res.ok) {
         setFeedback({
@@ -133,7 +133,7 @@ export const Dhis2GatewayPanel: React.FC = () => {
             dataValues: [{ dataElement: 'qrur9Dvnyt5', value: '34' }],
           },
         ],
-        operatorLabel: '!HEALTH Sync Audit Console',
+        operatorLabel: '!health Sync Audit Console',
       });
       if (res.ok) {
         setLastJobId(res.jobId || null);

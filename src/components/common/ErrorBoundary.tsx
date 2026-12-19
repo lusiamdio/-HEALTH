@@ -24,7 +24,7 @@ export class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoun
   }
 
   componentDidCatch(error: Error, info: React.ErrorInfo): void {
-    console.error('[!HEALTH ErrorBoundary]', error, info.componentStack);
+    console.error('[!health ErrorBoundary]', error, info.componentStack);
   }
 
   handleReload = (): void => {
@@ -51,7 +51,7 @@ export class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoun
               Workspace recovery needed
             </h1>
             <p className="text-sm text-slate-300 leading-relaxed">
-              A component in <span className="text-teal-400 font-semibold">!Health</span> encountered an unexpected issue. Your locally saved records remain safe.
+              A component in <span className="text-teal-400 font-semibold">!health</span> encountered an unexpected issue. Your locally saved records remain safe.
             </p>
             {this.state.errorMessage && (
               <p className="text-xs font-mono text-slate-400 bg-slate-950/70 border border-slate-800 rounded-lg p-3 break-words text-left">

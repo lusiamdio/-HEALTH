@@ -1,6 +1,7 @@
 import React from 'react';
 import { motion } from 'motion/react';
-import { Activity, Shield, Radio, Lock, Database, Globe } from 'lucide-react';
+import { Activity, Shield, Lock, Database, Globe } from 'lucide-react';
+import { useIsMobileOrTablet } from '../../utils/device';
 
 interface AuthMotionBackdropProps {
   heartRate: number;
@@ -30,10 +31,10 @@ const MODE_COPY: Record<AuthMotionBackdropProps['mode'], { title: string; subtit
   login: {
     title: 'Unified clinical access across every care team',
     subtitle:
-      'Sign in with role-verified credentials or platform biometrics to resume encrypted workflows across clinics, labs, pharmacies, and field units.',
+      'Sign in with role-verified credentials to resume encrypted workflows across clinics, labs, pharmacies, and field units.',
   },
   register: {
-    title: 'Enroll a verified !Health workspace account',
+    title: 'Enroll a verified !health workspace account',
     subtitle:
       'Every clinical role receives tailored tools, offline-first record queuing, and cryptographic email identity confirmation.',
   },
@@ -56,9 +57,10 @@ const MODE_COPY: Record<AuthMotionBackdropProps['mode'], { title: string; subtit
 
 export const AuthMotionBackdrop: React.FC<AuthMotionBackdropProps> = ({ heartRate, mode }) => {
   const copy = MODE_COPY[mode];
+  const isMobileOrTablet = useIsMobileOrTablet();
 
   return (
-    <div className="relative h-full w-full overflow-hidden bg-[#061523] p-8 sm:p-10 lg:p-12 flex flex-col justify-between">
+    <div className="relative h-full w-full overflow-hidden bg-[#061523] p-8 sm:p-11 lg:p-12 flex flex-col justify-between">
       {/* Subtle architectural grid background */}
       <div
         aria-hidden="true"
@@ -89,12 +91,9 @@ export const AuthMotionBackdrop: React.FC<AuthMotionBackdropProps> = ({ heartRat
       {/* Top lockup */}
       <div className="relative z-10 space-y-6">
         <div className="flex items-center justify-between gap-4 flex-wrap">
-          <div className="flex items-center gap-2.5 whitespace-nowrap shrink-0">
-            <span className="w-8 h-8 rounded-lg bg-gradient-to-br from-[#00A88F] to-[#046A5B] flex items-center justify-center font-['Manrope'] font-extrabold text-xs text-white tracking-tight">
-              !H
-            </span>
-            <span className="font-['Manrope'] font-bold text-lg text-white tracking-tight">
-              <span className="text-[#00A88F]">!</span>Health
+          <div className="flex items-center whitespace-nowrap shrink-0">
+            <span className="font-['Manrope'] font-bold text-xl text-white tracking-tight">
+              <span className="text-[#00A88F]">!</span>health
             </span>
           </div>
           <div className="flex items-center gap-2 text-xs font-medium text-teal-300/90">
@@ -122,7 +121,7 @@ export const AuthMotionBackdrop: React.FC<AuthMotionBackdropProps> = ({ heartRat
       {/* Center Animated Clinical Visualization */}
       <div className="relative z-10 my-8 flex flex-col gap-5">
         {/* Orbital Mesh & Monogram Stage */}
-        <div className="relative h-56 sm:h-60 rounded-2xl bg-[#040F1A]/90 border border-slate-800/90 overflow-hidden flex items-center justify-center">
+        <div className="relative h-56 sm:h-60 rounded-2xl bg-[#040E18] overflow-hidden flex items-center justify-center">
           <svg
             viewBox="0 0 100 100"
             className="absolute inset-0 h-full w-full opacity-90"
@@ -224,20 +223,20 @@ export const AuthMotionBackdrop: React.FC<AuthMotionBackdropProps> = ({ heartRat
             ))}
           </svg>
 
-          {/* Center geometric !H emblem */}
+          {/* Center !health wordmark */}
           <motion.div
-            className="relative z-10 w-16 h-16 rounded-2xl bg-gradient-to-br from-[#00A88F] to-[#046A5B] shadow-2xl shadow-teal-500/30 flex items-center justify-center border border-teal-300/30"
+            className="relative z-10 px-6 py-3.5 rounded-2xl bg-[#071A2B]/85 backdrop-blur-md shadow-[0_20px_50px_-10px_rgba(0,168,143,0.35)] flex items-center justify-center"
             animate={{ y: [0, -4, 0] }}
             transition={{ duration: 4.5, repeat: Infinity, ease: 'easeInOut' }}
           >
-            <span className="font-['Manrope'] font-extrabold text-xl text-white tracking-tight">
-              !H
+            <span className="font-['Manrope'] font-extrabold text-2xl text-white tracking-tight">
+              <span className="text-[#00A88F]">!</span>health
             </span>
           </motion.div>
         </div>
 
         {/* Continuous animated ECG waveform card */}
-        <div className="rounded-xl bg-[#040F1A]/90 border border-slate-800/90 px-4 py-3.5">
+        <div className="rounded-2xl bg-[#040E18] px-4 py-3.5">
           <div className="flex items-center justify-between text-xs mb-2">
             <span className="flex items-center gap-2 font-medium text-teal-300">
               <Activity className="w-3.5 h-3.5 text-[#00A88F]" />
@@ -277,7 +276,7 @@ export const AuthMotionBackdrop: React.FC<AuthMotionBackdropProps> = ({ heartRat
       </div>
 
       {/* Bottom Trust & Standards Row */}
-      <div className="relative z-10 pt-5 border-t border-slate-800/80 grid grid-cols-3 gap-4 text-[11px] text-slate-400">
+      <div className="relative z-10 pt-5 grid grid-cols-3 gap-4 text-[11px] text-slate-400">
         <div className="flex items-start gap-2">
           <Shield className="w-3.5 h-3.5 text-[#00A88F] shrink-0 mt-0.5" />
           <span className="leading-snug">Role-scoped access</span>
@@ -288,7 +287,9 @@ export const AuthMotionBackdrop: React.FC<AuthMotionBackdropProps> = ({ heartRat
         </div>
         <div className="flex items-start gap-2">
           <Lock className="w-3.5 h-3.5 text-[#00A88F] shrink-0 mt-0.5" />
-          <span className="leading-snug">WebAuthn ready</span>
+          <span className="leading-snug">
+            {isMobileOrTablet ? 'Mobile biometrics' : 'Encrypted sessions'}
+          </span>
         </div>
       </div>
     </div>

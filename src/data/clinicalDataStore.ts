@@ -270,7 +270,7 @@ export const BENCHMARK_PATIENT: PatientRecord = {
       date: 'Tomorrow, Sep 9',
       time: '10:30 AM',
       type: 'telemedicine',
-      facility: '!Health Virtual Clinic',
+      facility: '!health Virtual Clinic',
     },
   ],
   timeline: [

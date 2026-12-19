@@ -3,6 +3,7 @@ import { ArrowLeft, Shield, LogIn, UserPlus, Fingerprint, Lock } from 'lucide-re
 import { UserAccount } from '../data/userProfileStore';
 import { LoginPanel } from './auth/LoginPanel';
 import { SignUpPanel } from './auth/SignUpPanel';
+import { useIsMobileOrTablet } from '../utils/device';
 
 interface AuthModalProps {
   isOpen: boolean;
@@ -23,6 +24,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   allUsers,
   onRegisterUser,
 }) => {
+  const isMobileOrTablet = useIsMobileOrTablet();
   if (!isOpen) return null;
 
   const handleRegisterSuccess = (newUser: UserAccount) => {
@@ -47,25 +49,36 @@ export const AuthModal: React.FC<AuthModalProps> = ({
             <div className="h-5 w-px bg-slate-700/60 hidden sm:block" />
             <div>
               <div className="flex items-center gap-2">
-                <span className="text-xs font-bold text-white">Clinical Authentication & Biometric Portal</span>
-                <span className="text-[10px] px-2 py-0.5 rounded-full bg-teal-950 text-teal-300 font-mono">FIDO2 AAL3</span>
+                <span className="text-xs font-semibold text-white">
+                  {isMobileOrTablet
+                    ? 'Clinical Authentication & Biometric Portal'
+                    : 'Clinical Authentication Portal'}
+                </span>
               </div>
-              <p className="text-[11px] text-slate-400">High-security clinical access, WebAuthn hardware keys & identity registration</p>
+              <p className="text-[11px] text-slate-400">
+                {isMobileOrTablet
+                  ? 'Secure clinical access, mobile biometrics & identity registration'
+                  : 'Secure clinical access & identity registration'}
+              </p>
             </div>
           </div>
 
           {/* Mode Switcher */}
-          <div className="flex items-center bg-slate-950/80 p-1 rounded-xl self-start sm:self-auto shadow-inner">
+          <div className="flex items-center bg-slate-950/70 p-1 rounded-xl self-start sm:self-auto">
             <button
               type="button"
               onClick={() => onSwitchMode('login')}
-              className={`flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-bold transition cursor-pointer ${
+              className={`flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-semibold transition cursor-pointer ${
                 mode === 'login'
-                  ? 'bg-gradient-to-r from-teal-500 to-[#00A88F] text-slate-950 shadow-md'
+                  ? 'bg-[#00A88F] text-white'
                   : 'text-slate-300 hover:text-white'
               }`}
             >
-              <Fingerprint className="w-3.5 h-3.5" />
+              {isMobileOrTablet ? (
+                <Fingerprint className="w-3.5 h-3.5" />
+              ) : (
+                <Lock className="w-3.5 h-3.5" />
+              )}
               <span>Clinical Sign In</span>
             </button>
             <button

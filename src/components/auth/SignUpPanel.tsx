@@ -1,4 +1,5 @@
-import React, { useState } from 'react';
+import React, { useState, useMemo } from 'react';
+import { motion, AnimatePresence } from 'framer-motion';
 import {
   User,
   Shield,
@@ -6,27 +7,27 @@ import {
   Mail,
   Building2,
   Globe,
-  Compass,
   CheckCircle2,
   ArrowRight,
   ArrowLeft,
   Stethoscope,
   Users,
-  Eye,
   Pill,
   Microscope,
-  Award,
   Check,
-  Zap,
-  Radio,
-  FileCheck2,
-  Flame,
   FileSpreadsheet,
-  Share2,
+  Eye,
+  EyeOff,
+  AlertCircle,
+  Fingerprint,
+  WifiOff,
+  ShieldCheck,
 } from 'lucide-react';
 import { UserAccount, registerUser } from '../../data/userProfileStore';
 import { UserRole, AfricanLanguage } from '../../types';
 import { AFRICAN_LANGUAGES, COUNTRIES_CONFIG } from '../../data/mockData';
+import { SYSTEM_ROLE_DEFINITIONS } from '../../data/roleDefinitions';
+import { useIsMobileOrTablet } from '../../utils/device';
 
 interface SignUpPanelProps {
   onRegisterSuccess: (newUser: UserAccount, verificationCode?: string) => void;
@@ -34,163 +35,344 @@ interface SignUpPanelProps {
   onClose?: () => void;
 }
 
-const ROLE_ARCHETYPES: {
-  role: UserRole;
+type StepNumber = 1 | 2 | 3;
+
+interface RoleArchetypeOption {
+  role: Exclude<UserRole, 'admin'>;
   title: string;
-  badge: string;
+  scopeLabel: string;
   desc: string;
-  icon: React.ReactNode;
-  color: string;
-}[] = [
+  icon: React.ComponentType<{ className?: string }>;
+  requiresLicense: boolean;
+  requiresFacility: boolean;
+  idPlaceholder: string;
+  idLabel: string;
+}
+
+const ROLE_OPTIONS: RoleArchetypeOption[] = [
   {
     role: 'patient',
-    title: 'Patient & Family Member',
-    badge: 'Sovereign Health Vault',
-    desc: 'Personal health metrics, digital wallet, biometric payment authorization & AI navigation',
-    icon: <User className="w-5 h-5" />,
-    color: 'rose',
+    title: 'Patient & Family',
+    scopeLabel: 'Personal Vault',
+    desc: 'Personal health records, vitals tracking, digital wallet, and referrals.',
+    icon: User,
+    requiresLicense: false,
+    requiresFacility: false,
+    idLabel: 'National Health ID (Optional)',
+    idPlaceholder: 'e.g. NHI-KE-88210',
   },
   {
     role: 'doctor',
     title: 'Physician / Specialist',
-    badge: 'Clinical Clearance L3',
-    desc: 'Telemedicine consultations, clinical queue, auto-SOAP notes & e-prescription pad',
-    icon: <Stethoscope className="w-5 h-5" />,
-    color: 'emerald',
+    scopeLabel: 'Clinical Workspace',
+    desc: 'Clinical queue, SOAP copilot, telehealth suite, and e-prescription pad.',
+    icon: Stethoscope,
+    requiresLicense: true,
+    requiresFacility: true,
+    idLabel: 'Medical License Number',
+    idPlaceholder: 'e.g. MED-KE-4091',
   },
   {
     role: 'chw',
     title: 'Community Health Worker',
-    badge: 'Field Offline Certified',
-    desc: 'Household screening with GPS, MUAC malnutrition triage & offline mesh sync',
-    icon: <Users className="w-5 h-5" />,
-    color: 'teal',
+    scopeLabel: 'Field Operations',
+    desc: 'Household GPS screening, MUAC triage, rapid tests, and offline sync.',
+    icon: Users,
+    requiresLicense: true,
+    requiresFacility: true,
+    idLabel: 'CHW Field Registration ID',
+    idPlaceholder: 'e.g. CHW-NG-2041',
   },
   {
     role: 'pharmacist',
     title: 'Pharmacist & Cold-Chain',
-    badge: 'Supply Chain Sovereign',
-    desc: 'Medicine shortage tracking, 2D barcode counterfeit check & FEFO shelf-life pooling',
-    icon: <Pill className="w-5 h-5" />,
-    color: 'amber',
+    scopeLabel: 'Pharmacy Supply',
+    desc: 'Medicine inventory, demand forecasts, FEFO rotation, and counterfeit scan.',
+    icon: Pill,
+    requiresLicense: true,
+    requiresFacility: true,
+    idLabel: 'Pharmacy Practice License',
+    idPlaceholder: 'e.g. PHM-GH-5518',
   },
   {
     role: 'lab',
     title: 'Diagnostic Lab Specialist',
-    badge: 'Accession Protocol V2',
-    desc: 'Specimen chain of custody, QR barcode intake & multi-assay PCR benchmarks',
-    icon: <Microscope className="w-5 h-5" />,
-    color: 'cyan',
+    scopeLabel: 'Laboratory Hub',
+    desc: 'Specimen intake, cold-chain tracking, and PCR assay benchmarks.',
+    icon: Microscope,
+    requiresLicense: true,
+    requiresFacility: true,
+    idLabel: 'Laboratory Accreditation ID',
+    idPlaceholder: 'e.g. LAB-ZA-7724',
   },
   {
     role: 'government',
-    title: 'National Command & Surveillance',
-    badge: 'National Command Access',
-    desc: 'Real-time epidemic outbreak heatmaps (Malaria/Cholera/Mpox) & hospital bed tracking',
-    icon: <Building2 className="w-5 h-5" />,
-    color: 'blue',
-  },
-  {
-    role: 'admin',
-    title: 'Super Admin & AI Ethics',
-    badge: 'Full System Sovereign L5',
-    desc: 'Full management control over all platform roles, real-time data access & algorithmic fairness',
-    icon: <Shield className="w-5 h-5" />,
-    color: 'purple',
+    title: 'National Command',
+    scopeLabel: 'Public Health',
+    desc: 'Outbreak surveillance, EWARS alerts, bed capacity, and reserves.',
+    icon: Building2,
+    requiresLicense: true,
+    requiresFacility: true,
+    idLabel: 'Directorate Service ID',
+    idPlaceholder: 'e.g. MOH-RW-1039',
   },
   {
     role: 'researcher',
-    title: 'Health Data Lab Researcher',
-    badge: 'Health Data Scientist',
-    desc: 'De-identified longitudinal datasets with k-Anonymity & differential privacy modeling',
-    icon: <FileSpreadsheet className="w-5 h-5" />,
-    color: 'purple',
+    title: 'Health Data Researcher',
+    scopeLabel: 'Research Lab',
+    desc: 'De-identified datasets, privacy query lab, and cohort benchmarks.',
+    icon: FileSpreadsheet,
+    requiresLicense: true,
+    requiresFacility: true,
+    idLabel: 'IRB / Institution Clearance ID',
+    idPlaceholder: 'e.g. IRB-2026-4412',
   },
 ];
 
 const GREETINGS: Record<string, string> = {
-  sw: 'Karibu kwenye Mtandao wa !Health!',
-  ha: 'Barka da zuwa Cibiyar !Health!',
-  yo: 'Kaabo si Platform !Health!',
-  am: 'እንኳን ወደ !Health መረብ በደህና መጡ!',
-  zu: 'Siyakwamukela ku-!Health!',
-  en: 'Welcome to the !Health Network!',
-  fr: 'Bienvenue sur le Réseau !Health !',
-  pt: 'Bem-vindo à Rede !Health!',
-  ln: 'Boyei bolamu na !Health!',
-  rw: 'Murakaza neza kuri !Health!',
-  ar: 'مرحبًا بكم في شبكة !Health!',
-  xh: 'Wamkelekile kwi-!Health!',
+  sw: 'Karibu kwenye mtandao wa !health',
+  ha: 'Barka da zuwa cibiyar !health',
+  yo: 'Kaabo si pẹpẹ !health',
+  am: 'እንኳን ወደ !health መረብ በደህና መጡ',
+  zu: 'Siyakwamukela ku-!health',
+  en: 'Welcome to the !health network',
+  fr: 'Bienvenue sur le réseau !health',
+  pt: 'Bem-vindo à rede !health',
+  ln: 'Boyei bolamu na !health',
+  rw: 'Murakaza neza kuri !health',
+  ar: 'مرحبًا بكم في شبكة !health',
+  xh: 'Wamkelekile kwi-!health',
 };
+
+const STEPS: { number: StepNumber; label: string; title: string; subtitle: string }[] = [
+  {
+    number: 1,
+    label: 'Role',
+    title: 'Choose your workspace role',
+    subtitle: 'Each role unlocks only its assigned clinical tools and data views.',
+  },
+  {
+    number: 2,
+    label: 'Identity',
+    title: 'Your personal and facility details',
+    subtitle: 'Complete all required fields to verify your jurisdiction and practice.',
+  },
+  {
+    number: 3,
+    label: 'Security',
+    title: 'Secure your !health account',
+    subtitle: 'Set a strong passkey and choose your workspace preferences.',
+  },
+];
+
+const EASE_OUT_EXPO: [number, number, number, number] = [0.16, 1, 0.3, 1];
+const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export const SignUpPanel: React.FC<SignUpPanelProps> = ({
   onRegisterSuccess,
   onSwitchToLogin,
   onClose,
 }) => {
-  const [currentStep, setCurrentStep] = useState<1 | 2 | 3>(1);
+  const isMobileOrTablet = useIsMobileOrTablet();
 
-  // Form Fields
-  const [selectedRole, setSelectedRole] = useState<UserRole>('doctor');
+  const [currentStep, setCurrentStep] = useState<StepNumber>(1);
+  // Track completed steps strictly so nothing can be skipped programmatically either
+  const [completedSteps, setCompletedSteps] = useState<Set<StepNumber>>(new Set());
+
+  // Step 1: Starts empty so user must explicitly choose a role
+  const [selectedRole, setSelectedRole] = useState<Exclude<UserRole, 'admin'> | null>(null);
+
+  // Step 2: Identity & facility fields
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
   const [countryCode, setCountryCode] = useState('KE');
   const [facility, setFacility] = useState('');
   const [licenseNumber, setLicenseNumber] = useState('');
   const [language, setLanguage] = useState<AfricanLanguage>('en');
+
+  // Step 3: Security & preferences
+  const [password, setPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [offlineSyncEnabled, setOfflineSyncEnabled] = useState(true);
   const [biometricEnabled, setBiometricEnabled] = useState(true);
 
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+  const [formError, setFormError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [showCelebration, setShowCelebration] = useState(false);
-  const [formError, setFormError] = useState<string | null>(null);
 
-  // Dynamic Password Strength Meter
+  const selectedOption = useMemo(
+    () => ROLE_OPTIONS.find((r) => r.role === selectedRole) || null,
+    [selectedRole]
+  );
+
+  const selectedRoleDef = selectedRole ? SYSTEM_ROLE_DEFINITIONS[selectedRole] : null;
+  const activeStepMeta = STEPS[currentStep - 1];
+
   const getPasswordStrength = (pwd: string) => {
     let score = 0;
     if (pwd.length >= 8) score += 1;
     if (/[A-Z]/.test(pwd) && /[a-z]/.test(pwd)) score += 1;
     if (/\d/.test(pwd)) score += 1;
     if (/[^A-Za-z0-9]/.test(pwd)) score += 1;
-    return score; // 0 - 4
+    return score;
   };
 
   const passwordScore = getPasswordStrength(password);
+
+  const clearFieldError = (key: string) => {
+    setFieldErrors((prev) => {
+      if (!prev[key]) return prev;
+      const next = { ...prev };
+      delete next[key];
+      return next;
+    });
+    setFormError(null);
+  };
+
+  // Pure validation functions per step
+  const validateStep1 = (): { valid: boolean; errors: Record<string, string> } => {
+    const errors: Record<string, string> = {};
+    if (!selectedRole) {
+      errors.role = 'Please select one healthcare role before continuing.';
+    }
+    return { valid: Object.keys(errors).length === 0, errors };
+  };
+
+  const validateStep2 = (): { valid: boolean; errors: Record<string, string> } => {
+    const errors: Record<string, string> = {};
+    if (fullName.trim().length < 2) {
+      errors.fullName = 'Enter your full legal name (at least 2 characters).';
+    }
+    if (!email.trim() || !EMAIL_REGEX.test(email.trim())) {
+      errors.email = 'Enter a valid email address.';
+    }
+    if (!countryCode) {
+      errors.countryCode = 'Select your jurisdiction.';
+    }
+    if (selectedOption?.requiresFacility && facility.trim().length < 2) {
+      errors.facility = 'Enter your primary health facility or organization.';
+    }
+    if (selectedOption?.requiresLicense && licenseNumber.trim().length < 3) {
+      errors.licenseNumber = `Enter your ${selectedOption.idLabel.toLowerCase()}.`;
+    }
+    return { valid: Object.keys(errors).length === 0, errors };
+  };
+
+  const validateStep3 = (): { valid: boolean; errors: Record<string, string> } => {
+    const errors: Record<string, string> = {};
+    if (password.length < 8) {
+      errors.password = 'Password must be at least 8 characters long.';
+    } else if (passwordScore < 2) {
+      errors.password = 'Include letters and numbers (or mixed case) for stronger security.';
+    }
+    if (!confirmPassword) {
+      errors.confirmPassword = 'Please confirm your password.';
+    } else if (confirmPassword !== password) {
+      errors.confirmPassword = 'Passwords do not match.';
+    }
+    return { valid: Object.keys(errors).length === 0, errors };
+  };
+
+  const isStep1Complete = Boolean(selectedRole);
+  const isStep2Complete =
+    fullName.trim().length >= 2 &&
+    EMAIL_REGEX.test(email.trim()) &&
+    Boolean(countryCode) &&
+    (!selectedOption?.requiresFacility || facility.trim().length >= 2) &&
+    (!selectedOption?.requiresLicense || licenseNumber.trim().length >= 3);
+  const isStep3Complete =
+    password.length >= 8 && passwordScore >= 2 && confirmPassword === password;
+
+  const canAdvanceCurrentStep =
+    currentStep === 1 ? isStep1Complete : currentStep === 2 ? isStep2Complete : isStep3Complete;
+
+  const handleBack = () => {
+    setFormError(null);
+    setFieldErrors({});
+    if (currentStep > 1) {
+      setCurrentStep((prev) => (prev - 1) as StepNumber);
+    }
+  };
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     setFormError(null);
 
-    if (currentStep === 2) {
-      if (!email.trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
-        setFormError('Please enter a valid professional email address.');
+    if (currentStep === 1) {
+      const check = validateStep1();
+      if (!check.valid) {
+        setFieldErrors(check.errors);
+        setFormError(check.errors.role);
         return;
       }
-      if (password.length < 8) {
-        setFormError('Password must be at least 8 characters long.');
-        return;
-      }
-    }
-
-    if (currentStep < 3) {
-      setCurrentStep((prev) => (prev + 1) as 1 | 2 | 3);
+      setFieldErrors({});
+      setCompletedSteps((prev) => new Set(prev).add(1));
+      setCurrentStep(2);
       return;
     }
 
+    if (currentStep === 2) {
+      // Ensure step 1 was actually completed first
+      if (!completedSteps.has(1) || !selectedRole) {
+        setCurrentStep(1);
+        setFormError('Please select a role first.');
+        return;
+      }
+      const check = validateStep2();
+      if (!check.valid) {
+        setFieldErrors(check.errors);
+        setFormError('Please complete all required fields to continue.');
+        return;
+      }
+      setFieldErrors({});
+      setCompletedSteps((prev) => new Set(prev).add(2));
+      setCurrentStep(3);
+      return;
+    }
+
+    // Final submit: re-verify steps 1, 2, and 3 sequentially so nothing can be bypassed
+    const s1 = validateStep1();
+    if (!s1.valid || !selectedRole) {
+      setCurrentStep(1);
+      setFieldErrors(s1.errors);
+      setFormError('Please select your role before completing registration.');
+      return;
+    }
+    const s2 = validateStep2();
+    if (!s2.valid) {
+      setCurrentStep(2);
+      setFieldErrors(s2.errors);
+      setFormError('Please complete all required identity fields.');
+      return;
+    }
+    const s3 = validateStep3();
+    if (!s3.valid) {
+      setFieldErrors(s3.errors);
+      setFormError('Please review your password requirements.');
+      return;
+    }
+
+    setFieldErrors({});
     setIsSubmitting(true);
 
     const countryObj =
       COUNTRIES_CONFIG.find((c) => c.code === countryCode) || COUNTRIES_CONFIG[0];
 
     const result = registerUser({
-      fullName: fullName.trim() || 'Health Practitioner',
+      fullName: fullName.trim(),
       email: email.trim(),
       password,
       role: selectedRole,
       countryCode: countryObj.code,
       countryName: countryObj.name,
-      healthFacility: facility.trim() || `${countryObj.name} District Referral Hub`,
+      healthFacility:
+        facility.trim() ||
+        (selectedRole === 'patient'
+          ? `${countryObj.name} Personal Health Vault`
+          : `${countryObj.name} District Referral Hub`),
       nationalHealthIdOrLicense: licenseNumber.trim() || undefined,
       language,
       offlineFirstMode: offlineSyncEnabled,
@@ -206,496 +388,773 @@ export const SignUpPanel: React.FC<SignUpPanelProps> = ({
       ...result.user,
       settings: {
         ...result.user.settings,
-        biometricGateRequired: biometricEnabled,
+        biometricGateRequired: isMobileOrTablet ? biometricEnabled : false,
       },
     };
 
+    setCompletedSteps((prev) => new Set(prev).add(3));
     setShowCelebration(true);
     setTimeout(() => {
       onRegisterSuccess(createdUser, result.verificationCode);
       onClose?.();
-    }, 1200);
+    }, 1050);
   };
 
-  const selectedArchetype = ROLE_ARCHETYPES.find((r) => r.role === selectedRole);
-
   return (
-    <div className="relative w-full overflow-hidden rounded-3xl bg-white text-slate-900 shadow-2xl border border-slate-200 flex flex-col lg:flex-row transition-all duration-300">
-      {/* Background Soft Pearl & Luminous Mint Accents */}
-      <div className="absolute inset-0 pointer-events-none overflow-hidden opacity-50">
-        <div className="absolute top-0 right-0 w-96 h-96 bg-emerald-100/60 rounded-full blur-3xl -mr-20 -mt-20" />
-        <div className="absolute bottom-0 left-0 w-80 h-80 bg-teal-50/70 rounded-full blur-3xl -ml-20 -mb-20" />
-      </div>
+    <div className="relative w-full overflow-hidden rounded-[28px] bg-[#071625] text-white shadow-[0_40px_100px_-30px_rgba(0,0,0,0.85)] grid grid-cols-1 lg:grid-cols-12 items-stretch">
+      {/* LEFT COLUMN: Calm Clinical Identity Stage */}
+      <aside className="lg:col-span-5 relative overflow-hidden bg-[#061320] p-7 sm:p-9 lg:p-10 flex flex-col justify-between gap-8">
+        {/* Ambient radial light */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 opacity-70"
+          style={{
+            background:
+              'radial-gradient(60% 45% at 15% 15%, rgba(0,168,143,0.18), transparent 70%), radial-gradient(50% 40% at 90% 90%, rgba(14,165,233,0.10), transparent 70%)',
+          }}
+        />
 
-      {/* LEFT COLUMN: Clean Clinical Motion Graphics & Double-Helix DNA Canvas */}
-      <div className="w-full lg:w-5/12 bg-gradient-to-b from-slate-50 via-teal-50/20 to-white p-6 lg:p-8 flex flex-col justify-between border-b lg:border-b-0 lg:border-r border-slate-200/80 relative z-10">
-        <div>
-          {/* Header Brand */}
-          <div className="flex items-center gap-3 mb-6">
-            <div className="w-10 h-10 rounded-2xl bg-gradient-to-tr from-[#00A88F] to-emerald-600 flex items-center justify-center text-white shadow-lg shadow-teal-500/20">
-              <Compass className="w-5 h-5 text-teal-200" />
-            </div>
-            <div>
-              <span className="font-['Manrope'] font-extrabold text-base tracking-tight text-[#071A2B] block">
-                AFRICA<span className="text-[#00A88F]">·AI</span> REGISTRATION
-              </span>
-              <span className="text-[11px] text-slate-500 font-medium">
-                Universal Sovereign Health Identity
-              </span>
-            </div>
+        <div className="relative z-10 space-y-7">
+          {/* Minimal Wordmark (no icon next to !health) */}
+          <div className="flex items-center justify-between">
+            <span className="font-['Manrope'] font-bold text-xl text-white tracking-tight whitespace-nowrap shrink-0">
+              <span className="text-[#00A88F]">!</span>health
+            </span>
+            <span className="text-xs font-medium text-teal-300/80 whitespace-nowrap shrink-0">
+              Enrollment
+            </span>
           </div>
 
-          {/* MOTION GRAPHIC: Dynamic Sinusoidal DNA Double-Helix Visualization */}
-          <div className="p-4 rounded-2xl bg-white/80 border border-slate-200/90 shadow-sm mb-6 relative overflow-hidden">
-            <div className="flex items-center justify-between text-xs mb-3">
-              <span className="font-bold text-[#071A2B] flex items-center gap-1.5 font-['Manrope']">
-                <FileCheck2 className="w-4 h-4 text-[#00A88F]" />
-                BIOLOGICAL IDENTITY LEDGER
-              </span>
-              <span className="text-[10px] px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 font-bold border border-emerald-200">
-                FHIR Compliant
-              </span>
-            </div>
-
-            {/* Continuous SVG DNA Helix Strand Animation */}
-            <div className="h-28 w-full relative flex items-center justify-center">
-              <svg className="w-full h-full" viewBox="0 0 320 80">
-                <defs>
-                  <linearGradient id="dnaGrad1" x1="0%" y1="0%" x2="100%" y2="0%">
-                    <stop offset="0%" stopColor="#00A88F" />
-                    <stop offset="50%" stopColor="#10B981" />
-                    <stop offset="100%" stopColor="#06B6D4" />
-                  </linearGradient>
-                  <linearGradient id="dnaGrad2" x1="0%" y1="0%" x2="100%" y2="0%">
-                    <stop offset="0%" stopColor="#06B6D4" />
-                    <stop offset="50%" stopColor="#D7A928" />
-                    <stop offset="100%" stopColor="#00A88F" />
-                  </linearGradient>
-                </defs>
-
-                {/* Nucleotide Rung Connectors */}
-                {[20, 50, 80, 110, 140, 170, 200, 230, 260, 290].map((x, i) => {
-                  const phase = (i * 0.6) % (Math.PI * 2);
-                  const y1 = 40 + Math.sin(phase) * 22;
-                  const y2 = 40 - Math.sin(phase) * 22;
-                  return (
-                    <g key={x} className="animate-pulse" style={{ animationDelay: `${i * 150}ms` }}>
-                      <line
-                        x1={x}
-                        y1={y1}
-                        x2={x}
-                        y2={y2}
-                        stroke="#CBD5E1"
-                        strokeWidth="1.5"
-                        strokeDasharray="2 2"
-                      />
-                      <circle cx={x} cy={y1} r="3" fill="#00A88F" />
-                      <circle cx={x} cy={y2} r="3" fill="#D7A928" />
-                    </g>
-                  );
-                })}
-
-                {/* Strand 1 (Upper Sine wave) */}
-                <path
-                  d="M 10 40 Q 50 12, 90 40 T 170 40 T 250 40 T 310 40"
-                  fill="none"
-                  stroke="url(#dnaGrad1)"
-                  strokeWidth="2.5"
-                  className="animate-float-gentle"
-                />
-
-                {/* Strand 2 (Lower Inverted Sine wave) */}
-                <path
-                  d="M 10 40 Q 50 68, 90 40 T 170 40 T 250 40 T 310 40"
-                  fill="none"
-                  stroke="url(#dnaGrad2)"
-                  strokeWidth="2.5"
-                  className="animate-float-gentle"
-                  style={{ animationDelay: '1.5s' }}
-                />
-              </svg>
-            </div>
-
-            <p className="text-[11px] text-slate-500 text-center font-medium mt-1">
-              Decentralized Patient & Clinician Sovereignty
+          {/* Headline */}
+          <div className="space-y-2.5">
+            <h1 className="font-['Manrope'] text-2xl sm:text-[1.75rem] font-bold tracking-tight text-white leading-[1.2] [text-wrap:balance]">
+              Role-isolated clinical identity from day one
+            </h1>
+            <p className="text-[13px] text-slate-400 leading-relaxed max-w-sm">
+              Every account is scoped strictly to its assigned workspace. Only Super Admin accounts hold full platform oversight.
             </p>
           </div>
 
-          {/* Dynamic Language Greeting Card */}
-          <div className="p-4 rounded-2xl bg-gradient-to-r from-teal-500/10 via-emerald-500/10 to-teal-500/5 border border-teal-200/80 mb-6">
-            <div className="flex items-center gap-2 mb-1">
-              <Globe className="w-4 h-4 text-[#00A88F]" />
-              <span className="text-xs font-bold text-teal-900 font-['Manrope']">
-                Localized African Dialect Layer
-              </span>
+          {/* Subtle DNA Helix Visual */}
+          <div className="rounded-2xl bg-[#040E18] px-5 py-4 overflow-hidden">
+            <svg
+              className="w-full h-24"
+              viewBox="0 0 320 80"
+              fill="none"
+              aria-hidden="true"
+            >
+              <defs>
+                <linearGradient id="signupHelixA" x1="0%" y1="0%" x2="100%" y2="0%">
+                  <stop offset="0%" stopColor="#00A88F" stopOpacity="0.2" />
+                  <stop offset="50%" stopColor="#2DD4BF" stopOpacity="0.95" />
+                  <stop offset="100%" stopColor="#0EA5E9" stopOpacity="0.3" />
+                </linearGradient>
+                <linearGradient id="signupHelixB" x1="0%" y1="0%" x2="100%" y2="0%">
+                  <stop offset="0%" stopColor="#38BDF8" stopOpacity="0.25" />
+                  <stop offset="50%" stopColor="#00A88F" stopOpacity="0.7" />
+                  <stop offset="100%" stopColor="#2DD4BF" stopOpacity="0.2" />
+                </linearGradient>
+              </defs>
+
+              {[24, 54, 84, 114, 144, 174, 204, 234, 264, 294].map((x, i) => {
+                const phase = i * 0.65;
+                const y1 = 40 + Math.sin(phase) * 20;
+                const y2 = 40 - Math.sin(phase) * 20;
+                return (
+                  <g key={x}>
+                    <line
+                      x1={x}
+                      y1={y1}
+                      x2={x}
+                      y2={y2}
+                      stroke="rgba(148,163,184,0.18)"
+                      strokeWidth="1"
+                    />
+                    <motion.circle
+                      cx={x}
+                      cy={y1}
+                      r="2.4"
+                      fill="#2DD4BF"
+                      animate={{ opacity: [0.45, 1, 0.45] }}
+                      transition={{
+                        duration: 3.2,
+                        delay: i * 0.18,
+                        repeat: Infinity,
+                        ease: 'easeInOut',
+                      }}
+                    />
+                    <motion.circle
+                      cx={x}
+                      cy={y2}
+                      r="2"
+                      fill="#38BDF8"
+                      animate={{ opacity: [0.85, 0.35, 0.85] }}
+                      transition={{
+                        duration: 3.2,
+                        delay: i * 0.18,
+                        repeat: Infinity,
+                        ease: 'easeInOut',
+                      }}
+                    />
+                  </g>
+                );
+              })}
+
+              <path
+                d="M 10 40 Q 50 14, 90 40 T 170 40 T 250 40 T 310 40"
+                stroke="url(#signupHelixA)"
+                strokeWidth="1.8"
+                strokeLinecap="round"
+              />
+              <path
+                d="M 10 40 Q 50 66, 90 40 T 170 40 T 250 40 T 310 40"
+                stroke="url(#signupHelixB)"
+                strokeWidth="1.6"
+                strokeLinecap="round"
+              />
+            </svg>
+            <div className="flex items-center justify-between text-[11px] text-slate-400 pt-2">
+              <span className="text-slate-300 font-medium">FHIR R4 compatible identity</span>
+              <span className="font-mono tabular-nums text-teal-400">Encrypted</span>
             </div>
-            <p className="text-sm font-extrabold text-[#071A2B] italic">
-              "{GREETINGS[language] || GREETINGS.en}"
-            </p>
-            <p className="text-[10px] text-slate-500 mt-1">
-              Native voice-to-text, clinical symptom translations & offline dialect cache
-            </p>
           </div>
 
-          {/* Gamification Welcome XP Preview */}
-          <div className="flex items-center gap-3 p-3 bg-white rounded-xl border border-slate-200 shadow-xs">
-            <div className="w-9 h-9 rounded-xl bg-amber-100 flex items-center justify-center text-amber-700 shrink-0">
-              <Flame className="w-5 h-5 fill-amber-500 text-amber-600 animate-bounce" />
+          {/* Dynamic Assigned Workspace Preview */}
+          <AnimatePresence mode="wait">
+            {selectedRoleDef && selectedOption ? (
+              <motion.div
+                key={selectedOption.role}
+                initial={{ opacity: 0, y: 8 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -6 }}
+                transition={{ duration: 0.2, ease: EASE_OUT_EXPO }}
+                className="rounded-2xl bg-[#0B2034] p-5 space-y-3"
+              >
+                <div className="flex items-center justify-between gap-2 text-xs">
+                  <span className="font-semibold text-white">{selectedOption.title}</span>
+                  <span className="text-teal-300 text-[11px]">{selectedOption.scopeLabel}</span>
+                </div>
+                <p className="text-xs text-slate-300/90 leading-relaxed">
+                  {selectedRoleDef.definition}
+                </p>
+                <ul className="space-y-1.5 pt-1">
+                  {selectedRoleDef.allowedFeatures.slice(0, 3).map((feat) => (
+                    <li key={feat} className="flex items-start gap-2 text-[11px] text-slate-300">
+                      <Check className="w-3.5 h-3.5 text-[#00A88F] shrink-0 mt-0.5" />
+                      <span>{feat}</span>
+                    </li>
+                  ))}
+                </ul>
+              </motion.div>
+            ) : (
+              <motion.div
+                key="empty-role-preview"
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                className="rounded-2xl bg-[#0B2034]/70 p-5 space-y-2"
+              >
+                <div className="flex items-center gap-2 text-xs font-medium text-slate-200">
+                  <ShieldCheck className="w-4 h-4 text-[#00A88F]" />
+                  <span>Assigned feature preview</span>
+                </div>
+                <p className="text-xs text-slate-400 leading-relaxed">
+                  Select a role on the right to preview the exact workspace and permissions included with your account.
+                </p>
+              </motion.div>
+            )}
+          </AnimatePresence>
+
+          {/* Subtle Localized Greeting */}
+          <div className="space-y-1 text-xs">
+            <div className="flex items-center gap-1.5 text-slate-400">
+              <Globe className="w-3.5 h-3.5 text-[#00A88F]" />
+              <span>Workspace language</span>
             </div>
-            <div>
-              <p className="text-xs font-bold text-slate-800">
-                +150 Sovereign XP & Level 1 Pioneer Badge
-              </p>
-              <p className="text-[10px] text-slate-500">
-                Immediately granted upon sovereign credential validation
-              </p>
-            </div>
+            <p className="text-sm font-medium text-slate-100">
+              {GREETINGS[language] || GREETINGS.en}
+            </p>
           </div>
         </div>
 
-        {/* Bottom Switch to Login Link */}
-        <div className="pt-6 border-t border-slate-200 flex items-center justify-between">
-          <div>
-            <p className="text-[11px] text-slate-500">Already registered?</p>
-            <span className="text-xs font-bold text-[#071A2B]">Access Terminal</span>
-          </div>
+        {/* Footer switch to Sign In */}
+        <div className="relative z-10 flex items-center justify-between gap-4 pt-5 bg-transparent">
+          <span className="text-xs text-slate-400">Already have an account?</span>
           <button
             type="button"
             onClick={onSwitchToLogin}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-[#071A2B] hover:text-white border border-slate-300 text-slate-800 text-xs font-bold transition group cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#0E263B] hover:bg-[#14344F] text-white text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0"
           >
-            <span>Sign In</span>
-            <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-0.5 transition" />
+            <span>Sign in</span>
+            <ArrowRight className="w-3.5 h-3.5 text-[#00A88F]" />
           </button>
         </div>
-      </div>
+      </aside>
 
-      {/* RIGHT COLUMN: Multi-Step Interactive Form */}
-      <div className="w-full lg:w-7/12 p-6 lg:p-8 flex flex-col justify-between relative z-10 bg-white">
-        <div>
-          {/* Multi-Step Visual Progress Stepper */}
-          <div className="flex items-center justify-between mb-6 pb-4 border-b border-slate-100">
-            <div>
-              <span className="text-[11px] font-bold text-[#00A88F] uppercase tracking-wider font-mono">
-                Step {currentStep} of 3
-              </span>
-              <h2 className="text-lg font-extrabold font-['Manrope'] text-[#071A2B]">
-                {currentStep === 1 && 'Select Your Healthcare Role'}
-                {currentStep === 2 && 'Personal & Clinical Facility Identity'}
-                {currentStep === 3 && 'Security Gate & Offline Synchronization'}
+      {/* RIGHT COLUMN: Multi-Step Registration Form */}
+      <section className="lg:col-span-7 bg-[#0A1E30] p-7 sm:p-10 lg:p-11 flex flex-col justify-between gap-6">
+        <div className="space-y-6">
+          {/* Non-Clickable Sequential Progress Stepper */}
+          <div className="space-y-4">
+            <ol
+              aria-label="Registration progress"
+              className="grid grid-cols-3 gap-3 select-none pointer-events-none"
+            >
+              {STEPS.map((step) => {
+                const isActive = currentStep === step.number;
+                const isDone = completedSteps.has(step.number) && currentStep > step.number;
+                return (
+                  <li
+                    key={step.number}
+                    aria-current={isActive ? 'step' : undefined}
+                    className="space-y-2"
+                  >
+                    <div className="flex items-center gap-2.5">
+                      <div
+                        className={`w-7 h-7 rounded-full flex items-center justify-center text-xs font-semibold tabular-nums shrink-0 transition-colors duration-200 ${
+                          isDone
+                            ? 'bg-[#00A88F]/20 text-teal-300'
+                            : isActive
+                            ? 'bg-[#00A88F] text-white shadow-[0_8px_20px_-6px_rgba(0,168,143,0.65)]'
+                            : 'bg-[#0F2A42] text-slate-500'
+                        }`}
+                      >
+                        {isDone ? <Check className="w-3.5 h-3.5" /> : step.number}
+                      </div>
+                      <span
+                        className={`text-xs font-medium truncate transition-colors ${
+                          isActive
+                            ? 'text-white'
+                            : isDone
+                            ? 'text-teal-300'
+                            : 'text-slate-500'
+                        }`}
+                      >
+                        {step.label}
+                      </span>
+                    </div>
+                    <div className="h-1 w-full rounded-full bg-[#0F2A42] overflow-hidden">
+                      <motion.div
+                        className="h-full rounded-full bg-[#00A88F] origin-left"
+                        initial={false}
+                        animate={{
+                          scaleX: isDone ? 1 : isActive ? 0.5 : 0,
+                        }}
+                        transition={{ duration: 0.3, ease: EASE_OUT_EXPO }}
+                      />
+                    </div>
+                  </li>
+                );
+              })}
+            </ol>
+
+            {/* Step Title */}
+            <div className="pt-1 space-y-1">
+              <div className="flex items-center gap-2 text-xs text-slate-400 tabular-nums">
+                <span className="text-teal-300 font-medium">Step {currentStep} of 3</span>
+                <span aria-hidden="true">·</span>
+                <span>Complete to proceed</span>
+              </div>
+              <h2 className="font-['Manrope'] text-xl sm:text-2xl font-bold text-white tracking-tight">
+                {activeStepMeta.title}
               </h2>
-            </div>
-
-            {/* Stepper Rings */}
-            <div className="flex items-center gap-1.5">
-              {[1, 2, 3].map((step) => (
-                <div
-                  key={step}
-                  onClick={() => setCurrentStep(step as 1 | 2 | 3)}
-                  className={`w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold transition cursor-pointer ${
-                    currentStep === step
-                      ? 'bg-[#00A88F] text-white shadow-md shadow-teal-500/20'
-                      : currentStep > step
-                      ? 'bg-emerald-100 text-emerald-800'
-                      : 'bg-slate-100 text-slate-400'
-                  }`}
-                >
-                  {currentStep > step ? <Check className="w-3.5 h-3.5" /> : step}
-                </div>
-              ))}
+              <p className="text-[13px] text-slate-400 leading-relaxed">
+                {activeStepMeta.subtitle}
+              </p>
             </div>
           </div>
 
-          {/* CELEBRATION MODAL OVERLAY */}
-          {showCelebration && (
-            <div className="py-12 flex flex-col items-center justify-center text-center space-y-4 animate-in fade-in zoom-in-95 duration-300">
-              <div className="w-20 h-20 rounded-full bg-gradient-to-tr from-emerald-400 to-[#00A88F] flex items-center justify-center text-white shadow-xl shadow-teal-500/30 animate-bounce">
-                <Award className="w-10 h-10" />
+          {/* Completion Confirmation State */}
+          {showCelebration ? (
+            <motion.div
+              initial={{ opacity: 0, scale: 0.96 }}
+              animate={{ opacity: 1, scale: 1 }}
+              transition={{ duration: 0.25, ease: EASE_OUT_EXPO }}
+              className="py-14 flex flex-col items-center justify-center text-center space-y-4"
+            >
+              <div className="w-16 h-16 rounded-2xl bg-[#00A88F]/20 text-teal-300 flex items-center justify-center">
+                <CheckCircle2 className="w-8 h-8" />
               </div>
-
-              <div>
-                <h3 className="text-xl font-extrabold text-[#071A2B] font-['Manrope']">
-                  Welcome to !Health!
+              <div className="space-y-1.5">
+                <h3 className="font-['Manrope'] text-xl font-bold text-white">
+                  Account created
                 </h3>
-                <p className="text-xs text-emerald-700 font-semibold mt-1">
-                  Account Enrolled · Verification Code Dispatched
-                </p>
-                <p className="text-xs text-slate-600 mt-2 max-w-sm">
-                  Proceeding to email verification for your {selectedArchetype?.title} workspace...
+                <p className="text-xs text-slate-300 max-w-sm leading-relaxed">
+                  Proceeding to email verification for your{' '}
+                  <span className="text-teal-300 font-medium">{selectedOption?.title}</span>{' '}
+                  workspace.
                 </p>
               </div>
+            </motion.div>
+          ) : (
+            <form onSubmit={handleSubmit} noValidate className="space-y-5">
+              {/* Inline Error Banner */}
+              <AnimatePresence>
+                {formError && (
+                  <motion.div
+                    initial={{ opacity: 0, y: -6 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, y: -6 }}
+                    role="alert"
+                    className="flex items-start gap-2.5 px-4 py-3 rounded-xl bg-rose-500/12 text-rose-200 text-xs leading-relaxed"
+                  >
+                    <AlertCircle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
+                    <span>{formError}</span>
+                  </motion.div>
+                )}
+              </AnimatePresence>
 
-              <div className="flex items-center gap-2 text-xs font-mono text-slate-500 bg-slate-50 px-4 py-2 rounded-xl border border-slate-200">
-                <Shield className="w-4 h-4 text-[#00A88F]" />
-                <span>Identity confirmation required before first sign-in</span>
-              </div>
-            </div>
-          )}
-
-          {!showCelebration && (
-            <form onSubmit={handleSubmit} className="space-y-4">
-              {formError && (
-                <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-medium">
-                  {formError}
-                </div>
-              )}
-              {/* STEP 1: Clinical Role Archetypes */}
-              {currentStep === 1 && (
-                <div className="space-y-3">
-                  <p className="text-xs text-slate-600 font-medium">
-                    Choose the role that best matches your practice or health access needs:
-                  </p>
-
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 max-h-[340px] overflow-y-auto pr-1">
-                    {ROLE_ARCHETYPES.map((arch) => {
-                      const isSelected = selectedRole === arch.role;
-                      return (
-                        <div
-                          key={arch.role}
-                          onClick={() => setSelectedRole(arch.role)}
-                          className={`p-3 rounded-2xl border-2 transition-all cursor-pointer relative group flex flex-col justify-between ${
-                            isSelected
-                              ? 'border-[#00A88F] bg-teal-50/40 shadow-md shadow-teal-500/10'
-                              : 'border-slate-200 hover:border-slate-300 bg-white hover:bg-slate-50/50'
-                          }`}
-                        >
-                          <div>
-                            <div className="flex items-center justify-between mb-2">
-                              <div
-                                className={`w-8 h-8 rounded-xl flex items-center justify-center ${
-                                  isSelected
-                                    ? 'bg-[#00A88F] text-white shadow-xs'
-                                    : 'bg-slate-100 text-slate-600 group-hover:text-slate-900'
-                                }`}
-                              >
-                                {arch.icon}
+              <AnimatePresence mode="wait">
+                {/* STEP 1: ROLE SELECTION */}
+                {currentStep === 1 && (
+                  <motion.div
+                    key="step-1"
+                    initial={{ opacity: 0, x: 10 }}
+                    animate={{ opacity: 1, x: 0 }}
+                    exit={{ opacity: 0, x: -10 }}
+                    transition={{ duration: 0.2, ease: EASE_OUT_EXPO }}
+                    className="space-y-4"
+                  >
+                    <div
+                      role="radiogroup"
+                      aria-label="Healthcare workspace role"
+                      className="grid grid-cols-1 sm:grid-cols-2 gap-2.5"
+                    >
+                      {ROLE_OPTIONS.map((arch) => {
+                        const Icon = arch.icon;
+                        const isSelected = selectedRole === arch.role;
+                        return (
+                          <button
+                            key={arch.role}
+                            type="button"
+                            role="radio"
+                            aria-checked={isSelected}
+                            onClick={() => {
+                              setSelectedRole(arch.role);
+                              clearFieldError('role');
+                            }}
+                            className={`text-left p-4 rounded-2xl transition-all duration-150 cursor-pointer flex flex-col justify-between gap-2.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#00A88F] ${
+                              isSelected
+                                ? 'bg-[#0D333B] ring-1 ring-[#00A88F] shadow-[0_10px_26px_-14px_rgba(0,168,143,0.65)]'
+                                : 'bg-[#0E263B] hover:bg-[#13324D]'
+                            }`}
+                          >
+                            <div className="flex items-start justify-between gap-2">
+                              <div className="flex items-center gap-2.5 min-w-0">
+                                <div
+                                  className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 transition-colors ${
+                                    isSelected
+                                      ? 'bg-[#00A88F] text-white'
+                                      : 'bg-[#091B2C] text-teal-300'
+                                  }`}
+                                >
+                                  <Icon className="w-4 h-4" />
+                                </div>
+                                <div className="min-w-0">
+                                  <div className="text-[13px] font-semibold text-white truncate">
+                                    {arch.title}
+                                  </div>
+                                  <div className="text-[11px] text-teal-300/80">
+                                    {arch.scopeLabel}
+                                  </div>
+                                </div>
                               </div>
-                              <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-slate-100 text-slate-600">
-                                {arch.badge}
-                              </span>
+                              {isSelected && (
+                                <CheckCircle2 className="w-4 h-4 text-[#00A88F] shrink-0 mt-0.5" />
+                              )}
                             </div>
-
-                            <h4 className="text-xs font-bold text-slate-900">{arch.title}</h4>
-                            <p className="text-[11px] text-slate-500 leading-snug mt-1">
+                            <p className="text-[12px] text-slate-400 leading-snug">
                               {arch.desc}
                             </p>
-                          </div>
-
-                          {isSelected && (
-                            <div className="mt-2 pt-2 border-t border-teal-200/60 flex items-center justify-between text-[10px] text-[#00A88F] font-bold">
-                              <span>Selected Archetype</span>
-                              <CheckCircle2 className="w-3.5 h-3.5 fill-[#00A88F] text-white" />
-                            </div>
-                          )}
-                        </div>
-                      );
-                    })}
-                  </div>
-                </div>
-              )}
-
-              {/* STEP 2: Identity & Facility Information */}
-              {currentStep === 2 && (
-                <div className="space-y-3.5 animate-in fade-in duration-200">
-                  <div className="space-y-1">
-                    <label className="text-xs font-bold text-slate-700">Full Legal Name</label>
-                    <input
-                      type="text"
-                      placeholder="e.g. Dr. Amina Bello or Kwame Mensah"
-                      value={fullName}
-                      onChange={(e) => setFullName(e.target.value)}
-                      className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs font-semibold text-slate-900 focus:outline-none focus:border-[#00A88F] focus:ring-1 focus:ring-[#00A88F]"
-                      required
-                    />
-                  </div>
-
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    <div className="space-y-1">
-                      <label className="text-xs font-bold text-slate-700">Professional Email</label>
-                      <input
-                        type="email"
-                        placeholder="doctor@hospital.org"
-                        value={email}
-                        onChange={(e) => setEmail(e.target.value)}
-                        className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs font-semibold text-slate-900 focus:outline-none focus:border-[#00A88F] focus:ring-1 focus:ring-[#00A88F]"
-                        required
-                      />
+                          </button>
+                        );
+                      })}
                     </div>
 
-                    <div className="space-y-1">
-                      <label className="text-xs font-bold text-slate-700">Jurisdiction / Country</label>
-                      <select
-                        value={countryCode}
-                        onChange={(e) => setCountryCode(e.target.value)}
-                        className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs font-semibold text-slate-900 focus:outline-none focus:border-[#00A88F] cursor-pointer"
+                    <p className="text-[11px] text-slate-400 flex items-center gap-2">
+                      <Shield className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                      <span>
+                        Super Admin accounts cannot self-register and are provisioned exclusively by an existing Super Admin.
+                      </span>
+                    </p>
+                  </motion.div>
+                )}
+
+                {/* STEP 2: IDENTITY & FACILITY */}
+                {currentStep === 2 && (
+                  <motion.div
+                    key="step-2"
+                    initial={{ opacity: 0, x: 10 }}
+                    animate={{ opacity: 1, x: 0 }}
+                    exit={{ opacity: 0, x: -10 }}
+                    transition={{ duration: 0.2, ease: EASE_OUT_EXPO }}
+                    className="space-y-4"
+                  >
+                    <div className="space-y-1.5">
+                      <label
+                        htmlFor="signup-fullname"
+                        className="text-xs font-medium text-slate-200 flex items-center justify-between"
                       >
-                        {COUNTRIES_CONFIG.map((c) => (
-                          <option key={c.code} value={c.code}>
-                            {c.flag} {c.name}
+                        <span>Full legal name *</span>
+                      </label>
+                      <input
+                        id="signup-fullname"
+                        type="text"
+                        autoComplete="name"
+                        placeholder="e.g. Dr. Amina Bello"
+                        value={fullName}
+                        onChange={(e) => {
+                          setFullName(e.target.value);
+                          clearFieldError('fullName');
+                        }}
+                        className={`w-full px-4 py-3 rounded-xl bg-[#0E263B] text-[13px] text-white placeholder-slate-500 transition focus:outline-none focus:ring-2 ${
+                          fieldErrors.fullName
+                            ? 'ring-1 ring-rose-500/80 focus:ring-rose-500/60'
+                            : 'focus:ring-[#00A88F]/60'
+                        }`}
+                      />
+                      {fieldErrors.fullName && (
+                        <p className="text-[11px] text-rose-400">{fieldErrors.fullName}</p>
+                      )}
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                      <div className="space-y-1.5">
+                        <label
+                          htmlFor="signup-email"
+                          className="text-xs font-medium text-slate-200 flex items-center gap-1.5"
+                        >
+                          <Mail className="w-3.5 h-3.5 text-slate-400" />
+                          <span>Email address *</span>
+                        </label>
+                        <input
+                          id="signup-email"
+                          type="email"
+                          autoComplete="email"
+                          placeholder="name@hospital.org"
+                          value={email}
+                          onChange={(e) => {
+                            setEmail(e.target.value);
+                            clearFieldError('email');
+                          }}
+                          className={`w-full px-4 py-3 rounded-xl bg-[#0E263B] text-[13px] text-white placeholder-slate-500 transition focus:outline-none focus:ring-2 ${
+                            fieldErrors.email
+                              ? 'ring-1 ring-rose-500/80 focus:ring-rose-500/60'
+                              : 'focus:ring-[#00A88F]/60'
+                          }`}
+                        />
+                        {fieldErrors.email && (
+                          <p className="text-[11px] text-rose-400">{fieldErrors.email}</p>
+                        )}
+                      </div>
+
+                      <div className="space-y-1.5">
+                        <label
+                          htmlFor="signup-country"
+                          className="text-xs font-medium text-slate-200 block"
+                        >
+                          Country / Jurisdiction *
+                        </label>
+                        <select
+                          id="signup-country"
+                          value={countryCode}
+                          onChange={(e) => {
+                            setCountryCode(e.target.value);
+                            clearFieldError('countryCode');
+                          }}
+                          className="w-full px-4 py-3 rounded-xl bg-[#0E263B] text-[13px] text-white focus:outline-none focus:ring-2 focus:ring-[#00A88F]/60 cursor-pointer"
+                        >
+                          {COUNTRIES_CONFIG.map((c) => (
+                            <option key={c.code} value={c.code} className="bg-[#071625] text-white">
+                              {c.flag} {c.name}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                      <div className="space-y-1.5">
+                        <label
+                          htmlFor="signup-facility"
+                          className="text-xs font-medium text-slate-200 block"
+                        >
+                          {selectedOption?.role === 'patient'
+                            ? 'Primary clinic or city (Optional)'
+                            : 'Primary facility / organization *'}
+                        </label>
+                        <input
+                          id="signup-facility"
+                          type="text"
+                          placeholder={
+                            selectedOption?.role === 'patient'
+                              ? 'e.g. Nairobi Central Clinic'
+                              : 'e.g. Lagos University Hospital'
+                          }
+                          value={facility}
+                          onChange={(e) => {
+                            setFacility(e.target.value);
+                            clearFieldError('facility');
+                          }}
+                          className={`w-full px-4 py-3 rounded-xl bg-[#0E263B] text-[13px] text-white placeholder-slate-500 transition focus:outline-none focus:ring-2 ${
+                            fieldErrors.facility
+                              ? 'ring-1 ring-rose-500/80 focus:ring-rose-500/60'
+                              : 'focus:ring-[#00A88F]/60'
+                          }`}
+                        />
+                        {fieldErrors.facility && (
+                          <p className="text-[11px] text-rose-400">{fieldErrors.facility}</p>
+                        )}
+                      </div>
+
+                      <div className="space-y-1.5">
+                        <label
+                          htmlFor="signup-license"
+                          className="text-xs font-medium text-slate-200 block"
+                        >
+                          {selectedOption?.idLabel || 'Credential ID'}
+                          {selectedOption?.requiresLicense ? ' *' : ''}
+                        </label>
+                        <input
+                          id="signup-license"
+                          type="text"
+                          placeholder={selectedOption?.idPlaceholder || 'e.g. ID-2026-001'}
+                          value={licenseNumber}
+                          onChange={(e) => {
+                            setLicenseNumber(e.target.value);
+                            clearFieldError('licenseNumber');
+                          }}
+                          className={`w-full px-4 py-3 rounded-xl bg-[#0E263B] text-[13px] text-white placeholder-slate-500 font-mono transition focus:outline-none focus:ring-2 ${
+                            fieldErrors.licenseNumber
+                              ? 'ring-1 ring-rose-500/80 focus:ring-rose-500/60'
+                              : 'focus:ring-[#00A88F]/60'
+                          }`}
+                        />
+                        {fieldErrors.licenseNumber && (
+                          <p className="text-[11px] text-rose-400">{fieldErrors.licenseNumber}</p>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <label
+                        htmlFor="signup-language"
+                        className="text-xs font-medium text-slate-200 block"
+                      >
+                        Preferred consultation language
+                      </label>
+                      <select
+                        id="signup-language"
+                        value={language}
+                        onChange={(e) => setLanguage(e.target.value as AfricanLanguage)}
+                        className="w-full px-4 py-3 rounded-xl bg-[#0E263B] text-[13px] text-white focus:outline-none focus:ring-2 focus:ring-[#00A88F]/60 cursor-pointer"
+                      >
+                        {AFRICAN_LANGUAGES.map((l) => (
+                          <option key={l.code} value={l.code} className="bg-[#071625] text-white">
+                            {l.name} ({l.nativeName}) · {l.region}
                           </option>
                         ))}
                       </select>
                     </div>
-                  </div>
+                  </motion.div>
+                )}
 
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    <div className="space-y-1">
-                      <label className="text-xs font-bold text-slate-700">
-                        Primary Health Facility / Hospital
-                      </label>
-                      <input
-                        type="text"
-                        placeholder="e.g. Lagos University Hospital"
-                        value={facility}
-                        onChange={(e) => setFacility(e.target.value)}
-                        className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs text-slate-900 focus:outline-none focus:border-[#00A88F]"
-                      />
+                {/* STEP 3: SECURITY & PREFERENCES */}
+                {currentStep === 3 && (
+                  <motion.div
+                    key="step-3"
+                    initial={{ opacity: 0, x: 10 }}
+                    animate={{ opacity: 1, x: 0 }}
+                    exit={{ opacity: 0, x: -10 }}
+                    transition={{ duration: 0.2, ease: EASE_OUT_EXPO }}
+                    className="space-y-4"
+                  >
+                    {/* Summary strip of locked prior choices */}
+                    <div className="flex flex-wrap items-center gap-2 text-xs text-slate-300 bg-[#0E263B]/70 px-4 py-2.5 rounded-xl">
+                      <span className="text-white font-medium">{fullName.trim()}</span>
+                      <span aria-hidden="true" className="text-slate-500">·</span>
+                      <span className="text-teal-300">{selectedOption?.title}</span>
+                      <span aria-hidden="true" className="text-slate-500">·</span>
+                      <span className="text-slate-400 truncate">{email.trim()}</span>
                     </div>
 
-                    <div className="space-y-1">
-                      <label className="text-xs font-bold text-slate-700">
-                        Medical License / National Health ID
-                      </label>
-                      <input
-                        type="text"
-                        placeholder="e.g. MED-KE-4091"
-                        value={licenseNumber}
-                        onChange={(e) => setLicenseNumber(e.target.value)}
-                        className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs text-slate-900 focus:outline-none focus:border-[#00A88F]"
-                      />
-                    </div>
-                  </div>
-
-                  <div className="space-y-1">
-                    <label className="text-xs font-bold text-slate-700">
-                      Primary Consultation Language
-                    </label>
-                    <select
-                      value={language}
-                      onChange={(e) => setLanguage(e.target.value as AfricanLanguage)}
-                      className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs font-semibold text-slate-900 focus:outline-none focus:border-[#00A88F] cursor-pointer"
-                    >
-                      {AFRICAN_LANGUAGES.map((l) => (
-                        <option key={l.code} value={l.code}>
-                          {l.name} ({l.nativeName}) · {l.region}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                </div>
-              )}
-
-              {/* STEP 3: Security Gate & Offline Preferences */}
-              {currentStep === 3 && (
-                <div className="space-y-4 animate-in fade-in duration-200">
-                  <div className="space-y-1.5">
-                    <label className="text-xs font-bold text-slate-700 flex items-center justify-between">
-                      <span>Clinical Vault Password</span>
-                      <span className="text-[10px] text-slate-400">Min 8 characters</span>
-                    </label>
-                    <div className="relative">
-                      <Lock className="w-4 h-4 text-slate-400 absolute left-3.5 top-3" />
-                      <input
-                        type="password"
-                        placeholder="Create strong clinical passkey..."
-                        value={password}
-                        onChange={(e) => setPassword(e.target.value)}
-                        className="w-full pl-10 pr-4 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs font-semibold text-slate-900 focus:outline-none focus:border-[#00A88F]"
-                        required
-                      />
-                    </div>
-
-                    {/* Interactive Animated Password Strength Meter */}
-                    <div className="pt-2">
-                      <div className="flex items-center justify-between text-[10px] font-bold mb-1">
-                        <span className="text-slate-500">Security Grade:</span>
-                        <span
-                          className={
-                            passwordScore === 4
-                              ? 'text-emerald-700'
-                              : passwordScore >= 2
-                              ? 'text-amber-600'
-                              : 'text-rose-600'
-                          }
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                      <div className="space-y-1.5">
+                        <label
+                          htmlFor="signup-password"
+                          className="text-xs font-medium text-slate-200 block"
                         >
-                          {passwordScore === 4
-                            ? 'Sovereign Cryptographic Tier'
+                          Password *
+                        </label>
+                        <div className="relative">
+                          <Lock className="w-4 h-4 text-slate-400 absolute left-3.5 top-3.5 pointer-events-none" />
+                          <input
+                            id="signup-password"
+                            type={showPassword ? 'text' : 'password'}
+                            autoComplete="new-password"
+                            placeholder="Minimum 8 characters"
+                            value={password}
+                            onChange={(e) => {
+                              setPassword(e.target.value);
+                              clearFieldError('password');
+                            }}
+                            className={`w-full pl-10 pr-10 py-3 rounded-xl bg-[#0E263B] text-[13px] text-white placeholder-slate-500 transition focus:outline-none focus:ring-2 ${
+                              fieldErrors.password
+                                ? 'ring-1 ring-rose-500/80 focus:ring-rose-500/60'
+                                : 'focus:ring-[#00A88F]/60'
+                            }`}
+                          />
+                          <button
+                            type="button"
+                            onClick={() => setShowPassword((v) => !v)}
+                            className="absolute right-3 top-3 text-slate-400 hover:text-white cursor-pointer"
+                            aria-label={showPassword ? 'Hide password' : 'Show password'}
+                          >
+                            {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                          </button>
+                        </div>
+                        {fieldErrors.password && (
+                          <p className="text-[11px] text-rose-400">{fieldErrors.password}</p>
+                        )}
+                      </div>
+
+                      <div className="space-y-1.5">
+                        <label
+                          htmlFor="signup-confirm-password"
+                          className="text-xs font-medium text-slate-200 block"
+                        >
+                          Confirm password *
+                        </label>
+                        <div className="relative">
+                          <Lock className="w-4 h-4 text-slate-400 absolute left-3.5 top-3.5 pointer-events-none" />
+                          <input
+                            id="signup-confirm-password"
+                            type={showConfirmPassword ? 'text' : 'password'}
+                            autoComplete="new-password"
+                            placeholder="Re-enter password"
+                            value={confirmPassword}
+                            onChange={(e) => {
+                              setConfirmPassword(e.target.value);
+                              clearFieldError('confirmPassword');
+                            }}
+                            className={`w-full pl-10 pr-10 py-3 rounded-xl bg-[#0E263B] text-[13px] text-white placeholder-slate-500 transition focus:outline-none focus:ring-2 ${
+                              fieldErrors.confirmPassword
+                                ? 'ring-1 ring-rose-500/80 focus:ring-rose-500/60'
+                                : 'focus:ring-[#00A88F]/60'
+                            }`}
+                          />
+                          <button
+                            type="button"
+                            onClick={() => setShowConfirmPassword((v) => !v)}
+                            className="absolute right-3 top-3 text-slate-400 hover:text-white cursor-pointer"
+                            aria-label={showConfirmPassword ? 'Hide confirm password' : 'Show confirm password'}
+                          >
+                            {showConfirmPassword ? (
+                              <EyeOff className="w-4 h-4" />
+                            ) : (
+                              <Eye className="w-4 h-4" />
+                            )}
+                          </button>
+                        </div>
+                        {fieldErrors.confirmPassword && (
+                          <p className="text-[11px] text-rose-400">{fieldErrors.confirmPassword}</p>
+                        )}
+                      </div>
+                    </div>
+
+                    {/* Clean Password Strength Indicator */}
+                    <div className="space-y-1.5">
+                      <div className="flex items-center justify-between text-[11px]">
+                        <span className="text-slate-400">Password strength</span>
+                        <span
+                          className={`font-medium ${
+                            passwordScore >= 4
+                              ? 'text-teal-300'
+                              : passwordScore >= 2
+                              ? 'text-amber-300'
+                              : password.length > 0
+                              ? 'text-rose-400'
+                              : 'text-slate-500'
+                          }`}
+                        >
+                          {password.length === 0
+                            ? 'Not entered'
+                            : passwordScore >= 4
+                            ? 'Strong'
                             : passwordScore >= 2
-                            ? 'Clinical Standard'
-                            : 'Requires Strengthening'}
+                            ? 'Good'
+                            : 'Weak'}
                         </span>
                       </div>
-                      <div className="grid grid-cols-4 gap-1.5 h-1.5 w-full">
-                        <div
-                          className={`rounded-full transition-all duration-300 ${
-                            passwordScore >= 1 ? 'bg-rose-500' : 'bg-slate-200'
-                          }`}
-                        />
-                        <div
-                          className={`rounded-full transition-all duration-300 ${
-                            passwordScore >= 2 ? 'bg-amber-500' : 'bg-slate-200'
-                          }`}
-                        />
-                        <div
-                          className={`rounded-full transition-all duration-300 ${
-                            passwordScore >= 3 ? 'bg-teal-500' : 'bg-slate-200'
-                          }`}
-                        />
-                        <div
-                          className={`rounded-full transition-all duration-300 ${
-                            passwordScore >= 4 ? 'bg-emerald-500' : 'bg-slate-200'
-                          }`}
-                        />
+                      <div className="grid grid-cols-4 gap-1.5 h-1.5">
+                        {[1, 2, 3, 4].map((level) => (
+                          <div
+                            key={level}
+                            className={`rounded-full transition-colors duration-200 ${
+                              passwordScore >= level
+                                ? passwordScore >= 4
+                                  ? 'bg-[#00A88F]'
+                                  : passwordScore >= 2
+                                  ? 'bg-amber-400'
+                                  : 'bg-rose-400'
+                                : 'bg-[#0F2A42]'
+                            }`}
+                          />
+                        ))}
                       </div>
                     </div>
-                  </div>
 
-                  {/* Offline First & Biometric Toggles */}
-                  <div className="space-y-2.5 pt-2">
-                    <label className="flex items-start gap-3 p-3 rounded-xl bg-slate-50 border border-slate-200 cursor-pointer hover:bg-slate-100/60 transition">
-                      <input
-                        type="checkbox"
-                        checked={offlineSyncEnabled}
-                        onChange={(e) => setOfflineSyncEnabled(e.target.checked)}
-                        className="mt-0.5 rounded text-[#00A88F] focus:ring-[#00A88F]"
-                      />
-                      <div>
-                        <p className="text-xs font-bold text-slate-800">
-                          Enable Offline-First Local Storage (IndexedDB Cache)
-                        </p>
-                        <p className="text-[10px] text-slate-500">
-                          Allows diagnosing and writing clinical notes even with zero cellular signal
-                        </p>
-                      </div>
-                    </label>
+                    {/* Workspace Preferences */}
+                    <div className="space-y-2.5 pt-1">
+                      <label className="flex items-start gap-3 p-3.5 rounded-xl bg-[#0E263B] hover:bg-[#12304A] cursor-pointer transition-colors">
+                        <input
+                          type="checkbox"
+                          checked={offlineSyncEnabled}
+                          onChange={(e) => setOfflineSyncEnabled(e.target.checked)}
+                          className="mt-0.5 rounded accent-[#00A88F] cursor-pointer"
+                        />
+                        <div className="space-y-0.5">
+                          <div className="flex items-center gap-1.5 text-xs font-medium text-white">
+                            <WifiOff className="w-3.5 h-3.5 text-[#00A88F]" />
+                            <span>Enable offline-first workspace caching</span>
+                          </div>
+                          <p className="text-[11px] text-slate-400 leading-snug">
+                            Keep assigned records encrypted locally and sync automatically when reconnected.
+                          </p>
+                        </div>
+                      </label>
 
-                    <label className="flex items-start gap-3 p-3 rounded-xl bg-slate-50 border border-slate-200 cursor-pointer hover:bg-slate-100/60 transition">
-                      <input
-                        type="checkbox"
-                        checked={biometricEnabled}
-                        onChange={(e) => setBiometricEnabled(e.target.checked)}
-                        className="mt-0.5 rounded text-[#00A88F] focus:ring-[#00A88F]"
-                      />
-                      <div>
-                        <p className="text-xs font-bold text-slate-800">
-                          Enable Device Biometric Sensor Verification (Touch ID / Face)
-                        </p>
-                        <p className="text-[10px] text-slate-500">
-                          Enables instantaneous passwordless verification on future logins
-                        </p>
-                      </div>
-                    </label>
-                  </div>
-                </div>
-              )}
+                      {isMobileOrTablet && (
+                        <label className="flex items-start gap-3 p-3.5 rounded-xl bg-[#0E263B] hover:bg-[#12304A] cursor-pointer transition-colors">
+                          <input
+                            type="checkbox"
+                            checked={biometricEnabled}
+                            onChange={(e) => setBiometricEnabled(e.target.checked)}
+                            className="mt-0.5 rounded accent-[#00A88F] cursor-pointer"
+                          />
+                          <div className="space-y-0.5">
+                            <div className="flex items-center gap-1.5 text-xs font-medium text-white">
+                              <Fingerprint className="w-3.5 h-3.5 text-[#00A88F]" />
+                              <span>Enable mobile biometric unlock</span>
+                            </div>
+                            <p className="text-[11px] text-slate-400 leading-snug">
+                              Allow Touch ID or Face ID sign-in on this mobile or tablet device.
+                            </p>
+                          </div>
+                        </label>
+                      )}
+                    </div>
+                  </motion.div>
+                )}
+              </AnimatePresence>
 
-              {/* Action Buttons: Next / Back / Submit */}
-              <div className="flex items-center justify-between pt-4 border-t border-slate-100 mt-4">
+              {/* Step Action Controls */}
+              <div className="flex items-center justify-between gap-3 pt-4">
                 {currentStep > 1 ? (
                   <button
                     type="button"
-                    onClick={() => setCurrentStep((prev) => (prev - 1) as 1 | 2 | 3)}
-                    className="flex items-center gap-1.5 px-4 py-2.5 rounded-xl border border-slate-200 text-xs font-bold text-slate-700 hover:bg-slate-50 transition cursor-pointer"
+                    onClick={handleBack}
+                    className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#0E263B] hover:bg-[#14344F] text-slate-200 text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0"
                   >
                     <ArrowLeft className="w-3.5 h-3.5" />
                     <span>Back</span>
@@ -706,18 +1165,22 @@ export const SignUpPanel: React.FC<SignUpPanelProps> = ({
 
                 <button
                   type="submit"
-                  disabled={isSubmitting}
-                  className="flex items-center gap-2 px-6 py-2.5 rounded-xl bg-[#00A88F] hover:bg-[#008f7a] text-white text-xs font-extrabold shadow-lg shadow-teal-500/20 transition active:scale-95 cursor-pointer ml-auto"
+                  disabled={isSubmitting || !canAdvanceCurrentStep}
+                  className={`inline-flex items-center gap-2 px-6 py-2.5 rounded-xl text-xs font-semibold transition-all whitespace-nowrap shrink-0 ${
+                    isSubmitting || !canAdvanceCurrentStep
+                      ? 'bg-[#12304A] text-slate-400 cursor-not-allowed'
+                      : 'bg-[#00A88F] hover:bg-[#00947e] text-white shadow-[0_12px_28px_-10px_rgba(0,168,143,0.75)] cursor-pointer active:scale-[0.99]'
+                  }`}
                 >
                   {currentStep < 3 ? (
                     <>
                       <span>Continue</span>
-                      <ArrowRight className="w-4 h-4" />
+                      <ArrowRight className="w-3.5 h-3.5" />
                     </>
                   ) : (
                     <>
-                      <CheckCircle2 className="w-4 h-4 text-emerald-200" />
-                      <span>{isSubmitting ? 'Creating Profile...' : 'Complete Registration (+150 XP)'}</span>
+                      <CheckCircle2 className="w-3.5 h-3.5" />
+                      <span>{isSubmitting ? 'Creating account...' : 'Create account'}</span>
                     </>
                   )}
                 </button>
@@ -726,15 +1189,13 @@ export const SignUpPanel: React.FC<SignUpPanelProps> = ({
           )}
         </div>
 
-        {/* Footer Guarantee */}
-        <div className="flex items-center justify-between text-[10px] text-slate-400 pt-4 border-t border-slate-100 mt-4">
-          <span className="flex items-center gap-1">
-            <Shield className="w-3 h-3 text-[#00A88F]" />
-            Africa CDC Health Data Sovereignty Standard
-          </span>
-          <span>Zero-Telemetry Guarantee</span>
+        {/* Minimal Footer */}
+        <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500 pt-2">
+          <span>Regional Health Data Sovereignty</span>
+          <span aria-hidden="true" className="hidden sm:inline">·</span>
+          <span>Email verification required before first sign-in</span>
         </div>
-      </div>
+      </section>
     </div>
   );
 };
