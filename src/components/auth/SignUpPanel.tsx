@@ -28,6 +28,7 @@ import { UserRole, AfricanLanguage } from '../../types';
 import { AFRICAN_LANGUAGES, COUNTRIES_CONFIG } from '../../data/mockData';
 import { SYSTEM_ROLE_DEFINITIONS } from '../../data/roleDefinitions';
 import { useIsMobileOrTablet } from '../../utils/device';
+import { checkSupabaseBackendStatus, supabaseSignUp } from '../../lib/supabaseApi';
 
 interface SignUpPanelProps {
   onRegisterSuccess: (newUser: UserAccount, verificationCode?: string) => void;
@@ -297,7 +298,7 @@ export const SignUpPanel: React.FC<SignUpPanelProps> = ({
     }
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setFormError(null);
 
@@ -361,6 +362,77 @@ export const SignUpPanel: React.FC<SignUpPanelProps> = ({
     const countryObj =
       COUNTRIES_CONFIG.find((c) => c.code === countryCode) || COUNTRIES_CONFIG[0];
 
+    const resolvedFacility =
+      facility.trim() ||
+      (selectedRole === 'patient'
+        ? `${countryObj.name} Personal Health Vault`
+        : `${countryObj.name} District Referral Hub`);
+
+    const sbStatus = await checkSupabaseBackendStatus();
+    if (sbStatus.supabaseConfigured) {
+      const sbRes = await supabaseSignUp({
+        fullName: fullName.trim(),
+        email: email.trim(),
+        password,
+        requestedRole: selectedRole,
+        countryCode: countryObj.code,
+        countryName: countryObj.name,
+        healthFacility: resolvedFacility,
+        licenseOrId: licenseNumber.trim() || undefined,
+      });
+
+      if (!sbRes.ok) {
+        setIsSubmitting(false);
+        setFormError(sbRes.error || 'Unable to register account. Please review your details.');
+        return;
+      }
+
+      const enrolledUser: UserAccount = sbRes.user || {
+        id: `pending-${Date.now()}`,
+        email: email.trim().toLowerCase(),
+        fullName: fullName.trim(),
+        role: 'patient',
+        countryCode: countryObj.code,
+        countryName: countryObj.name,
+        healthFacility: resolvedFacility,
+        nationalHealthIdOrLicense: licenseNumber.trim(),
+        joinedDate: new Date().toISOString().split('T')[0],
+        emailVerified: !sbRes.requiresEmailVerification,
+        settings: {
+          offlineFirstMode: offlineSyncEnabled,
+          lowBandwidthOptimization: false,
+          biometricGateRequired: isMobileOrTablet ? biometricEnabled : false,
+          soundAlertsEnabled: true,
+          highContrastMode: false,
+          autoSyncWhenOnline: true,
+          telemedicinePushNotifications: true,
+          defaultLanguage: language,
+        },
+        gamification: {
+          level: 1,
+          levelTitle: 'Clinical Member',
+          currentXp: 0,
+          nextLevelXp: 500,
+          dailyStreak: 0,
+          screeningsCompleted: 0,
+          triageReviewsCount: 0,
+          syncsPushed: 0,
+          badges: [],
+        },
+        savedPatientIds: [],
+        pinnedDiseaseAlerts: [],
+        createdNotes: [],
+      };
+
+      setCompletedSteps((prev) => new Set(prev).add(3));
+      setShowCelebration(true);
+      setTimeout(() => {
+        onRegisterSuccess(enrolledUser);
+        onClose?.();
+      }, 1050);
+      return;
+    }
+
     const result = registerUser({
       fullName: fullName.trim(),
       email: email.trim(),
@@ -368,11 +440,7 @@ export const SignUpPanel: React.FC<SignUpPanelProps> = ({
       role: selectedRole,
       countryCode: countryObj.code,
       countryName: countryObj.name,
-      healthFacility:
-        facility.trim() ||
-        (selectedRole === 'patient'
-          ? `${countryObj.name} Personal Health Vault`
-          : `${countryObj.name} District Referral Hub`),
+      healthFacility: resolvedFacility,
       nationalHealthIdOrLicense: licenseNumber.trim() || undefined,
       language,
       offlineFirstMode: offlineSyncEnabled,

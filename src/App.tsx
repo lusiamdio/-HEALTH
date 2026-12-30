@@ -59,6 +59,11 @@ import {
   isPageAllowedForRole,
   isToolAllowedForRole,
 } from './utils/rbac';
+import {
+  supabaseSignOut,
+  supabaseUpdateProfile,
+  getSupabaseAccessToken,
+} from './lib/supabaseApi';
 
 // Lazy-loaded workspaces & heavy modals for faster mobile / low-bandwidth initial load
 const PatientView = lazy(() =>
@@ -272,17 +277,38 @@ export default function App() {
 
   const handleUpdateUser = (updated: UserAccount) => {
     if (!isSuperAdmin) {
-      // Non-admin users may only update their own profile fields and cannot escalate their role
-      if (updated.id !== currentUser.id) return;
+      if (!currentUser || updated.id !== currentUser.id) return;
       const lockedUpdate: UserAccount = { ...updated, role: currentUser.role };
       const nextUsers = allUsers.map((u) => (u.id === lockedUpdate.id ? lockedUpdate : u));
       setAllUsers(nextUsers);
       saveAllUserAccounts(nextUsers);
+      if (getSupabaseAccessToken()) {
+        void supabaseUpdateProfile({
+          full_name: lockedUpdate.fullName,
+          country_code: lockedUpdate.countryCode,
+          country_name: lockedUpdate.countryName,
+          health_facility: lockedUpdate.healthFacility,
+          bio: lockedUpdate.bio,
+          avatar_url: lockedUpdate.avatarUrl,
+          settings: lockedUpdate.settings as unknown as Record<string, unknown>,
+        });
+      }
       return;
     }
     const nextUsers = allUsers.map((u) => (u.id === updated.id ? updated : u));
     setAllUsers(nextUsers);
     saveAllUserAccounts(nextUsers);
+    if (getSupabaseAccessToken() && updated.id === currentUser?.id) {
+      void supabaseUpdateProfile({
+        full_name: updated.fullName,
+        country_code: updated.countryCode,
+        country_name: updated.countryName,
+        health_facility: updated.healthFacility,
+        bio: updated.bio,
+        avatar_url: updated.avatarUrl,
+        settings: updated.settings as unknown as Record<string, unknown>,
+      });
+    }
   };
 
   const handleAddUser = (newUser: UserAccount) => {
@@ -299,8 +325,12 @@ export default function App() {
     saveAllUserAccounts(nextUsers);
   };
 
-  // Login handler from Clinical Terminal
+  // Login handler from Clinical Terminal (ensures Supabase users are hydrated into active state)
   const handleLoginSuccess = (user: UserAccount) => {
+    setAllUsers((prev) => {
+      const exists = prev.some((u) => u.id === user.id);
+      return exists ? prev.map((u) => (u.id === user.id ? user : u)) : [user, ...prev];
+    });
     setCurrentUserId(user.id);
     setCurrentUserIdState(user.id);
     setAdminPreviewRole(null);
@@ -344,8 +374,9 @@ export default function App() {
     setTimeout(() => setSyncToastMessage(null), 4500);
   };
 
-  // Logout returns to Clinical Terminal webpage immediately
+  // Logout clears Supabase session token & returns to Clinical Terminal immediately
   const handleLogout = () => {
+    void supabaseSignOut();
     setIsAuthenticated(false);
     setAdminPreviewRole(null);
     setActivePage('workspace');

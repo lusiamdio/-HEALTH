@@ -31,6 +31,11 @@ import {
   removeAuthorizedProvider,
 } from '../../data/privacyFrameworkData';
 import { useIsMobileOrTablet } from '../../utils/device';
+import {
+  supabaseSaveConsent,
+  supabaseAddAuthorizedProvider,
+  supabaseSubmitDsr,
+} from '../../lib/supabaseApi';
 
 interface ConsentManagementEngineProps {
   isAuthenticated: boolean;
@@ -105,6 +110,21 @@ export const ConsentManagementEngine: React.FC<ConsentManagementEngineProps> = (
     );
     setConsents(updated);
     setAuditTick((t) => t + 1);
+    const categoryMap: Record<string, string> = {
+      core_clinical_care: 'clinical_care',
+      emergency_access: 'essential_service',
+      provider_sharing: 'provider_data_sharing',
+      ai_navigation: 'ai_assisted_triage',
+      research_pseudonymized: 'anonymized_research',
+      mobile_biometrics: 'biometric_authentication',
+      chw_location: 'public_health_surveillance',
+      optional_diagnostics: 'analytics_cookies',
+      health_communications: 'essential_service',
+    };
+    const sbCategory = categoryMap[categoryId];
+    if (sbCategory) {
+      void supabaseSaveConsent(sbCategory, nextVal, actingAs === 'guardian' ? 'guardian_signature' : 'explicit_checkbox');
+    }
     showToast(`Consent preference recorded (${nextVal ? 'granted' : 'withdrawn'}).`);
   };
 
@@ -134,6 +154,10 @@ export const ConsentManagementEngine: React.FC<ConsentManagementEngineProps> = (
         newProviderScope.trim()
       )
     );
+    void supabaseAddAuthorizedProvider({
+      providerName: newProviderName.trim(),
+      scopeSummary: newProviderScope.trim(),
+    });
     setNewProviderName('');
     setNewProviderScope('');
     setShowAddProvider(false);
@@ -184,6 +208,20 @@ export const ConsentManagementEngine: React.FC<ConsentManagementEngineProps> = (
       },
       userRole
     );
+    const dsrTypeMap: Record<PrivacyRequestType, string> = {
+      access: 'access',
+      correction: 'correction',
+      deletion: 'deletion',
+      objection: 'objection',
+      restriction: 'objection',
+      paia: 'access',
+      complaint: 'complaint',
+    };
+    void supabaseSubmitDsr({
+      requestType: dsrTypeMap[reqType] || 'access',
+      subject: REQUEST_TYPE_LABELS[reqType],
+      details: reqDescription.trim(),
+    });
     setRequests(updated);
     setAuditTick((t) => t + 1);
     setReqDescription('');

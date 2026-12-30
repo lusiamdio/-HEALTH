@@ -23,6 +23,11 @@ import {
   resetPassword,
 } from '../data/userProfileStore';
 import { SignUpPanel } from './auth/SignUpPanel';
+import {
+  checkSupabaseBackendStatus,
+  supabaseSignIn,
+  supabaseRequestPasswordReset,
+} from '../lib/supabaseApi';
 import { HelpTutorialSection } from './HelpTutorialSection';
 import { AuthMotionBackdrop } from './auth/AuthMotionBackdrop';
 import { PrivacyGovernanceCentre } from './privacy/PrivacyGovernanceCentre';
@@ -166,11 +171,24 @@ export const ClinicalTerminalView: React.FC<ClinicalTerminalViewProps> = ({
     }, 1360);
   };
 
-  // 1. Credentials Login
-  const handleCredentialLogin = (e: React.FormEvent) => {
+  // 1. Credentials Login (uses Supabase Auth when configured, else preview local fallback)
+  const handleCredentialLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMessage(null);
     setSuccessMessage(null);
+
+    const status = await checkSupabaseBackendStatus();
+    if (status.supabaseConfigured) {
+      const sbResult = await supabaseSignIn(email, password);
+      if (sbResult.ok && sbResult.user) {
+        triggerVerificationFlow(sbResult.user);
+      } else {
+        setErrorMessage(
+          sbResult.error || 'Email or password not recognized. Please check your credentials and try again.'
+        );
+      }
+      return;
+    }
 
     const result = authenticateWithCredentials(email, password);
 
@@ -286,13 +304,26 @@ export const ClinicalTerminalView: React.FC<ClinicalTerminalViewProps> = ({
   };
 
   // 5. Password Reset Request (Step 1)
-  const handleRequestPasswordReset = (e: React.FormEvent) => {
+  const handleRequestPasswordReset = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMessage(null);
     setSuccessMessage(null);
 
     if (!email.trim()) {
       setErrorMessage('Enter your registered email address.');
+      return;
+    }
+
+    const status = await checkSupabaseBackendStatus();
+    if (status.supabaseConfigured) {
+      const sbReset = await supabaseRequestPasswordReset(email);
+      if (sbReset.ok) {
+        setSuccessMessage(
+          sbReset.message || 'If an account exists for that email, a password reset link has been sent.'
+        );
+      } else {
+        setErrorMessage(sbReset.error || 'Unable to send password reset email.');
+      }
       return;
     }
 

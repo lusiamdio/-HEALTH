@@ -5,6 +5,13 @@ import crypto from "crypto";
 import { createServer as createViteServer } from "vite";
 import dotenv from "dotenv";
 import { GoogleGenAI } from "@google/genai";
+import {
+  getSupabaseConfig,
+  isSupabaseConfigured,
+  isSupabaseAdminConfigured,
+  supabaseAdminRest,
+} from "./supabaseServer";
+import { createSupabaseRouter } from "./supabaseRoutes";
 
 dotenv.config();
 
@@ -278,8 +285,13 @@ async function startServer() {
   const syncLimiter = createRateLimiter({ windowMs: 60_000, maxRequests: 120, keyPrefix: "sync" });
   const dhis2Limiter = createRateLimiter({ windowMs: 60_000, maxRequests: 40, keyPrefix: "dhis2" });
 
+  // Mount Supabase Auth, Profile, Role Approvals, Consent, DSR, Incident & Governance routes
+  app.use("/api/supabase", createSupabaseRouter(authLimiter));
+
   // Health & integration readiness endpoint (booleans only, never exposes secrets)
   app.get("/api/health", (_req, res) => {
+    const supabaseReady = isSupabaseConfigured();
+    const supabaseAdminReady = isSupabaseAdminConfigured();
     res.json({
       status: "ok",
       platform: "!health",
@@ -287,7 +299,9 @@ async function startServer() {
       syncRevision,
       integrations: {
         aiConfigured: Boolean(process.env.GEMINI_API_KEY),
-        databaseConfigured: Boolean(process.env.DATABASE_URL),
+        databaseConfigured: Boolean(process.env.DATABASE_URL || supabaseReady),
+        supabaseConfigured: supabaseReady,
+        supabaseAdminConfigured: supabaseAdminReady,
         emailConfigured: Boolean(process.env.RESEND_API_KEY && process.env.EMAIL_FROM),
         webauthnOriginConfigured: Boolean(process.env.WEBAUTHN_RP_ID && process.env.WEBAUTHN_ORIGIN),
         paymentsConfigured: Boolean(
@@ -308,13 +322,33 @@ async function startServer() {
     });
   });
 
-  // Server-issued WebAuthn challenge endpoint (replay-safe TTL store)
-  app.post("/api/auth/webauthn/challenge", authLimiter, (req, res) => {
+  // Server-issued WebAuthn challenge endpoint (persisted in Supabase when configured, else replay-safe TTL map)
+  app.post("/api/auth/webauthn/challenge", authLimiter, async (req, res) => {
     const body = req.body && typeof req.body === "object" ? req.body : {};
     const userId = sanitizeText(body.userId, 128) || "anonymous";
+    const purpose = body.purpose === "register" ? "register" : "authenticate";
     const challengeHex = crypto.randomBytes(32).toString("hex");
     const now = Date.now();
     const expiresAt = now + CHALLENGE_TTL_MS;
+    const expiresIso = new Date(expiresAt).toISOString();
+
+    const sbCfg = getSupabaseConfig();
+    if (sbCfg?.serviceRoleKey) {
+      try {
+        const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(userId);
+        await supabaseAdminRest(sbCfg, "/webauthn_challenges", {
+          method: "POST",
+          body: JSON.stringify({
+            challenge: challengeHex,
+            user_id: isUuid ? userId : null,
+            purpose,
+            expires_at: expiresIso,
+          }),
+        });
+      } catch (err) {
+        console.warn("WebAuthn DB challenge store fallback:", err);
+      }
+    }
 
     // Clean expired challenges opportunistically
     for (const [key, val] of pendingWebAuthnChallenges.entries()) {
@@ -327,16 +361,51 @@ async function startServer() {
       ok: true,
       challengeHex,
       rpId: process.env.WEBAUTHN_RP_ID || req.hostname || "localhost",
-      expiresAt: new Date(expiresAt).toISOString(),
+      expiresAt: expiresIso,
     });
   });
 
   // Single-use WebAuthn challenge consumption check
-  app.post("/api/auth/webauthn/verify-challenge", authLimiter, (req, res) => {
+  app.post("/api/auth/webauthn/verify-challenge", authLimiter, async (req, res) => {
     const body = req.body && typeof req.body === "object" ? req.body : {};
     const challengeHex = sanitizeText(body.challengeHex, 128);
     if (!challengeHex) {
       return res.status(400).json({ ok: false, error: "Challenge is required." });
+    }
+
+    const sbCfg = getSupabaseConfig();
+    if (sbCfg?.serviceRoleKey) {
+      try {
+        const lookup = await supabaseAdminRest(
+          sbCfg,
+          `/webauthn_challenges?challenge=eq.${encodeURIComponent(challengeHex)}&consumed_at=is.null&select=*&limit=1`
+        );
+        if (lookup.ok) {
+          const rows = (await lookup.json().catch(() => [])) as Array<{
+            challenge: string;
+            user_id: string | null;
+            expires_at: string;
+          }>;
+          if (Array.isArray(rows) && rows.length > 0) {
+            const row = rows[0];
+            await supabaseAdminRest(
+              sbCfg,
+              `/webauthn_challenges?challenge=eq.${encodeURIComponent(challengeHex)}`,
+              {
+                method: "PATCH",
+                body: JSON.stringify({ consumed_at: new Date().toISOString() }),
+              }
+            );
+            if (Date.now() > Date.parse(row.expires_at)) {
+              return res.status(401).json({ ok: false, error: "Challenge expired." });
+            }
+            pendingWebAuthnChallenges.delete(challengeHex);
+            return res.json({ ok: true, verified: true, userId: row.user_id || "anonymous" });
+          }
+        }
+      } catch (err) {
+        console.warn("WebAuthn DB verify fallback:", err);
+      }
     }
 
     const record = pendingWebAuthnChallenges.get(challengeHex);
@@ -816,13 +885,18 @@ async function startServer() {
 
   // Sync status endpoint
   app.get("/api/sync/status", syncLimiter, (_req, res) => {
+    const sbAdmin = isSupabaseAdminConfigured();
     res.json({
       ok: true,
       platform: "!health",
       revision: syncRevision,
       entityCount: syncedLedger.size,
       batchCount: syncReceipts.length,
-      persistenceMode: process.env.DATABASE_URL ? "configured-external-db" : "in-memory-preview",
+      persistenceMode: sbAdmin
+        ? "supabase-postgresql"
+        : process.env.DATABASE_URL
+        ? "configured-external-db"
+        : "in-memory-preview",
       timestamp: new Date().toISOString(),
       latestReceipt: syncReceipts[0] || null,
     });
@@ -930,6 +1004,23 @@ async function startServer() {
       syncReceipts.unshift(receipt);
       if (syncReceipts.length > MAX_RECEIPTS) {
         syncReceipts.length = MAX_RECEIPTS;
+      }
+
+      // Mirror batch & audit log into Supabase PostgreSQL when service_role is configured
+      const sbCfg = getSupabaseConfig();
+      if (sbCfg?.serviceRoleKey && acceptedCount > 0) {
+        supabaseAdminRest(sbCfg, "/sync_audit_logs", {
+          method: "POST",
+          body: JSON.stringify({
+            batch_id: batchId,
+            record_count: receipt.recordCount,
+            file_size_bytes: byteSize,
+            sha256_hash: sha256Hash,
+            hash_status: "VERIFIED",
+            destination_node: receipt.destinationNode,
+            transmission_protocol: "HTTPS-TLS1.3-SHA256",
+          }),
+        }).catch(() => {});
       }
 
       return res.json({

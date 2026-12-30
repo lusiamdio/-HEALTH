@@ -52,6 +52,7 @@ import {
   updateChecklistStatus,
   addChecklistItem,
 } from '../../data/privacyFrameworkData';
+import { supabaseReportIncident } from '../../lib/supabaseApi';
 
 interface DataProtectionCommandViewProps {
   isSuperAdmin: boolean;
@@ -246,6 +247,15 @@ export const DataProtectionCommandView: React.FC<DataProtectionCommandViewProps>
         adminName
       )
     );
+    void supabaseReportIncident({
+      title: incTitle.trim(),
+      description: incSummary.trim() || 'Initial containment underway.',
+      severity: incSeverity,
+      dataCategories: incCategories
+        .split(',')
+        .map((c) => c.trim())
+        .filter(Boolean),
+    });
     setIncTitle('');
     setIncCategories('');
     setIncSubjects('0');
