@@ -1,0 +1,561 @@
+import React, { useState, useEffect } from 'react';
+import {
+  ShieldCheck,
+  Download,
+  Lock,
+  Smartphone,
+  Clock,
+  Send,
+  History,
+  CheckCircle2,
+  AlertCircle,
+  UserCheck,
+} from 'lucide-react';
+import {
+  CONSENT_CATEGORIES,
+  ConsentRecord,
+  PrivacyRequestRecord,
+  PrivacyRequestType,
+  loadUserConsents,
+  saveUserConsentToggle,
+  loadPrivacyRequests,
+  submitPrivacyRequest,
+  loadAuditLog,
+} from '../../data/privacyFrameworkData';
+import { useIsMobileOrTablet } from '../../utils/device';
+
+interface ConsentManagementEngineProps {
+  isAuthenticated: boolean;
+  isDark: boolean;
+  userId: string;
+  userName: string;
+  userEmail: string;
+  userRole: string;
+}
+
+const REQUEST_TYPE_LABELS: Record<PrivacyRequestType, string> = {
+  access: 'Access to My Data',
+  correction: 'Correction / Rectification',
+  deletion: 'Deletion / Destruction',
+  objection: 'Objection to Processing',
+  restriction: 'Restriction of Processing',
+  paia: 'PAIA Record Request',
+  complaint: 'Privacy Complaint',
+};
+
+const AUTHORIZED_PROVIDERS = [
+  { id: 'prv-1', name: 'Primary Care Clinic Network', scope: 'Active consultations & prescriptions', active: true },
+  { id: 'prv-2', name: 'Accredited Diagnostic Laboratory', scope: 'Lab orders & assay reporting', active: true },
+  { id: 'prv-3', name: 'Community Pharmacy Dispensing', scope: 'Electronic prescriptions & safety flags', active: true },
+];
+
+export const ConsentManagementEngine: React.FC<ConsentManagementEngineProps> = ({
+  isAuthenticated,
+  isDark,
+  userId,
+  userName,
+  userEmail,
+  userRole,
+}) => {
+  const isMobileOrTablet = useIsMobileOrTablet();
+  const [consents, setConsents] = useState<ConsentRecord[]>(() => loadUserConsents(userId));
+  const [actingAs, setActingAs] = useState<'self' | 'guardian'>('self');
+  const [expandedHistoryId, setExpandedHistoryId] = useState<string | null>(null);
+  const [requests, setRequests] = useState<PrivacyRequestRecord[]>(() => loadPrivacyRequests());
+  const [providerGrants, setProviderGrants] = useState<Record<string, boolean>>({
+    'prv-1': true,
+    'prv-2': true,
+    'prv-3': true,
+  });
+
+  // Request submission form
+  const [reqType, setReqType] = useState<PrivacyRequestType>('access');
+  const [reqDescription, setReqDescription] = useState('');
+  const [reqFeedback, setReqFeedback] = useState<string | null>(null);
+  const [toast, setToast] = useState<string | null>(null);
+
+  useEffect(() => {
+    setConsents(loadUserConsents(userId));
+    setRequests(loadPrivacyRequests());
+  }, [userId]);
+
+  const handleToggleConsent = (categoryId: string, nextVal: boolean) => {
+    if (!isAuthenticated) {
+      setToast('Sign in to save personal consent preferences.');
+      window.setTimeout(() => setToast(null), 3000);
+      return;
+    }
+    const updated = saveUserConsentToggle(
+      userId,
+      userName,
+      userRole,
+      categoryId,
+      nextVal,
+      actingAs
+    );
+    setConsents(updated);
+    setToast(`Consent preference recorded (${nextVal ? 'granted' : 'withdrawn'}).`);
+    window.setTimeout(() => setToast(null), 3000);
+  };
+
+  const handleExportMyData = () => {
+    const payload = {
+      exportedAt: new Date().toISOString(),
+      disclaimer:
+        'Illustrative local export generated from !health preview storage. Production deployments connect to verified backend EHR stores.',
+      account: { userId, userName, userEmail, userRole },
+      consents,
+      privacyRequests: requests.filter((r) => r.userId === userId || r.requesterEmail === userEmail),
+      recentAuditEntries: loadAuditLog()
+        .filter((e) => e.actorId === userId)
+        .slice(0, 25),
+    };
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `ihealth-privacy-export-${userId.slice(0, 12)}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+    setToast('Downloaded your privacy data package (JSON).');
+    window.setTimeout(() => setToast(null), 3000);
+  };
+
+  const handleSubmitRequest = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!reqDescription.trim()) return;
+    const updated = submitPrivacyRequest(
+      {
+        userId,
+        requesterName: userName,
+        requesterEmail: userEmail,
+        type: reqType,
+        description: reqDescription.trim(),
+      },
+      userRole
+    );
+    setRequests(updated);
+    setReqDescription('');
+    setReqFeedback('Your request has been logged with a unique tracking ID in the Governance queue.');
+    window.setTimeout(() => setReqFeedback(null), 4500);
+  };
+
+  const myRequests = requests.filter(
+    (r) => r.userId === userId || r.requesterEmail === userEmail || !isAuthenticated
+  );
+
+  const accessHistory = loadAuditLog()
+    .filter((entry) => entry.actorId === userId || entry.resource.startsWith('consent:'))
+    .slice(0, 6);
+
+  const cardSurface = isDark ? 'bg-[#071625] text-slate-100' : 'bg-white text-slate-900';
+  const softSurface = isDark ? 'bg-[#0B2035]' : 'bg-slate-50';
+  const mutedText = isDark ? 'text-slate-400' : 'text-slate-600';
+  const subtleText = isDark ? 'text-slate-500' : 'text-slate-500';
+  const headingText = isDark ? 'text-white' : 'text-slate-900';
+
+  return (
+    <div className="space-y-6">
+      {/* Non-conditionality banner */}
+      <div
+        className={`rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 ${
+          isDark ? 'bg-[#082230]' : 'bg-teal-50'
+        }`}
+      >
+        <div className="flex items-start gap-3">
+          <ShieldCheck className="w-5 h-5 text-[#00A88F] shrink-0 mt-0.5" />
+          <div className="space-y-1">
+            <h3 className={`text-sm font-semibold font-['Manrope'] ${headingText}`}>
+              Essential healthcare is never conditional on optional consent
+            </h3>
+            <p className={`text-xs leading-relaxed ${isDark ? 'text-slate-300' : 'text-slate-700'}`}>
+              You may withdraw optional consent for AI navigation, pseudonymized research, or diagnostics
+              at any time. Pseudonymized datasets are not treated as fully anonymous.
+            </p>
+          </div>
+        </div>
+
+        {/* Self vs Guardian capacity selector */}
+        <div className="flex items-center gap-2 shrink-0">
+          <span className={`text-[11px] font-medium ${mutedText}`}>Acting as:</span>
+          <div className={`inline-flex rounded-xl p-1 ${isDark ? 'bg-[#040E18]' : 'bg-white'}`}>
+            <button
+              type="button"
+              onClick={() => setActingAs('self')}
+              className={`px-3 py-1 rounded-lg text-[11px] font-semibold transition-colors cursor-pointer ${
+                actingAs === 'self'
+                  ? 'bg-[#00A88F] text-white'
+                  : isDark
+                  ? 'text-slate-400 hover:text-white'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              Self
+            </button>
+            <button
+              type="button"
+              onClick={() => setActingAs('guardian')}
+              className={`px-3 py-1 rounded-lg text-[11px] font-semibold transition-colors cursor-pointer ${
+                actingAs === 'guardian'
+                  ? 'bg-[#00A88F] text-white'
+                  : isDark
+                  ? 'text-slate-400 hover:text-white'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              Guardian
+            </button>
+          </div>
+        </div>
+      </div>
+
+      {toast && (
+        <div className="rounded-xl bg-[#00A88F] text-white px-4 py-2.5 text-xs font-semibold flex items-center gap-2">
+          <CheckCircle2 className="w-4 h-4 shrink-0" />
+          <span>{toast}</span>
+        </div>
+      )}
+
+      {/* 9 Granular Consent Categories */}
+      <div className={`rounded-3xl p-5 sm:p-6 space-y-4 ${cardSurface}`}>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h3 className={`font-['Manrope'] text-base font-bold ${headingText}`}>
+              Granular Consent Management (9 Categories)
+            </h3>
+            <p className={`text-xs mt-0.5 ${mutedText}`}>
+              Each change records user ID, purpose, legal basis, policy version, ISO timestamp, and capacity.
+            </p>
+          </div>
+          {!isAuthenticated && (
+            <span className="text-[11px] font-medium text-amber-500 flex items-center gap-1.5">
+              <AlertCircle className="w-3.5 h-3.5" />
+              Preview mode — sign in to persist changes
+            </span>
+          )}
+        </div>
+
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-3.5">
+          {CONSENT_CATEGORIES.map((def) => {
+            const rec = consents.find((c) => c.categoryId === def.id);
+            const granted = rec?.granted ?? def.defaultGranted;
+            const isExpanded = expandedHistoryId === def.id;
+            const bioDisabledOnDesktop = def.mobileBiometricOnly && !isMobileOrTablet;
+
+            return (
+              <div key={def.id} className={`rounded-2xl p-4 space-y-2.5 ${softSurface}`}>
+                <div className="flex items-start justify-between gap-3">
+                  <div className="space-y-1 min-w-0">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <h4 className={`text-xs font-bold ${headingText}`}>{def.title}</h4>
+                      {def.requiredForCoreCare && (
+                        <span className="text-[10px] font-semibold text-[#00A88F]">
+                          Required for care
+                        </span>
+                      )}
+                      {def.mobileBiometricOnly && (
+                        <span className="inline-flex items-center gap-1 text-[10px] font-medium text-sky-400">
+                          <Smartphone className="w-3 h-3" />
+                          Mobile / tablet only
+                        </span>
+                      )}
+                    </div>
+                    <p className={`text-[11px] leading-relaxed ${mutedText}`}>{def.summary}</p>
+                  </div>
+
+                  {/* Accessible toggle switch */}
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={granted}
+                    aria-label={def.title}
+                    disabled={def.requiredForCoreCare || bioDisabledOnDesktop}
+                    onClick={() => handleToggleConsent(def.id, !granted)}
+                    className={`relative shrink-0 w-11 h-6 rounded-full transition-colors ${
+                      def.requiredForCoreCare || bioDisabledOnDesktop
+                        ? 'opacity-60 cursor-not-allowed'
+                        : 'cursor-pointer'
+                    } ${granted ? 'bg-[#00A88F]' : isDark ? 'bg-slate-700' : 'bg-slate-300'}`}
+                  >
+                    <span
+                      className={`absolute top-0.5 left-0.5 w-5 h-5 rounded-full bg-white transition-transform ${
+                        granted ? 'translate-x-5' : 'translate-x-0'
+                      }`}
+                    />
+                  </button>
+                </div>
+
+                <div className={`text-[10px] space-y-1 ${subtleText}`}>
+                  <div>
+                    <strong className={isDark ? 'text-slate-300' : 'text-slate-700'}>Legal basis:</strong>{' '}
+                    {def.legalBasis}
+                  </div>
+                  <div className="flex items-center justify-between gap-2 flex-wrap font-mono tabular-nums">
+                    <span>v{rec?.policyVersion || def.policyVersion}</span>
+                    {rec?.updatedAt && (
+                      <span>{new Date(rec.updatedAt).toLocaleString()}</span>
+                    )}
+                  </div>
+                  {bioDisabledOnDesktop && (
+                    <div className="text-amber-500 font-medium pt-0.5">
+                      Biometric authentication is disabled on desktop browsers and available only on mobile or tablet devices.
+                    </div>
+                  )}
+                </div>
+
+                <div className="pt-1 flex items-center justify-between gap-2">
+                  <span className={`text-[10px] ${subtleText}`}>
+                    Capacity: <span className="capitalize">{rec?.actingAs || 'self'}</span>
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setExpandedHistoryId(isExpanded ? null : def.id)}
+                    className="inline-flex items-center gap-1 text-[10px] font-semibold text-[#00A88F] hover:opacity-80 cursor-pointer"
+                  >
+                    <History className="w-3 h-3" />
+                    <span>History ({rec?.withdrawalHistory.length || 0})</span>
+                  </button>
+                </div>
+
+                {isExpanded && rec && (
+                  <div
+                    className={`rounded-xl p-3 space-y-1.5 text-[10px] font-mono tabular-nums ${
+                      isDark ? 'bg-[#040E18] text-slate-300' : 'bg-white text-slate-700'
+                    }`}
+                  >
+                    {rec.withdrawalHistory.slice(0, 5).map((h, i) => (
+                      <div key={i} className="flex items-center justify-between gap-2">
+                        <span className="capitalize">
+                          {h.action} &middot; {h.actingAs}
+                        </span>
+                        <span className="opacity-70">
+                          {new Date(h.timestamp).toLocaleDateString()}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Patient Privacy Portal: Summary, Export, Authorized Providers, Access Log & Request Form */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+        <div className={`lg:col-span-5 rounded-3xl p-5 sm:p-6 space-y-5 ${cardSurface}`}>
+          <div className="flex items-center justify-between gap-3">
+            <div>
+              <h3 className={`font-['Manrope'] text-sm font-bold ${headingText}`}>
+                My Data Summary &amp; Export
+              </h3>
+              <p className={`text-[11px] ${mutedText}`}>
+                Download a portable copy of your privacy preferences and requests.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={handleExportMyData}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#00A88F] hover:bg-[#008f7a] text-white text-xs font-semibold transition-colors cursor-pointer shrink-0"
+            >
+              <Download className="w-3.5 h-3.5" />
+              <span>Export JSON</span>
+            </button>
+          </div>
+
+          {/* Authorized providers */}
+          <div className="space-y-2.5">
+            <h4 className={`text-[11px] font-bold uppercase tracking-wider ${subtleText}`}>
+              Authorized Care Recipients
+            </h4>
+            <div className="space-y-2">
+              {AUTHORIZED_PROVIDERS.map((p) => {
+                const enabled = providerGrants[p.id] ?? p.active;
+                return (
+                  <div
+                    key={p.id}
+                    className={`rounded-xl px-3.5 py-2.5 flex items-center justify-between gap-3 ${softSurface}`}
+                  >
+                    <div className="min-w-0">
+                      <div className={`text-xs font-semibold truncate ${headingText}`}>
+                        {p.name}
+                      </div>
+                      <div className={`text-[10px] truncate ${mutedText}`}>{p.scope}</div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setProviderGrants((prev) => ({ ...prev, [p.id]: !enabled }))
+                      }
+                      className={`text-[11px] font-semibold px-2.5 py-1 rounded-lg transition-colors cursor-pointer ${
+                        enabled
+                          ? 'bg-[#00A88F]/15 text-[#00A88F]'
+                          : isDark
+                          ? 'bg-slate-800 text-slate-400'
+                          : 'bg-slate-200 text-slate-600'
+                      }`}
+                    >
+                      {enabled ? 'Authorized' : 'Paused'}
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Recent access history */}
+          <div className="space-y-2.5">
+            <h4 className={`text-[11px] font-bold uppercase tracking-wider ${subtleText}`}>
+              Recent Access &amp; Consent Log
+            </h4>
+            <div className="space-y-1.5">
+              {accessHistory.length === 0 ? (
+                <p className={`text-xs ${subtleText}`}>No personal privacy events logged yet.</p>
+              ) : (
+                accessHistory.map((item) => (
+                  <div
+                    key={item.id}
+                    className={`rounded-xl px-3 py-2 flex items-start justify-between gap-2 text-[11px] ${softSurface}`}
+                  >
+                    <div className="min-w-0">
+                      <div className={`font-semibold truncate ${headingText}`}>
+                        {item.action.replace(/_/g, ' ')}
+                      </div>
+                      <div className={`truncate text-[10px] ${mutedText}`}>{item.detail}</div>
+                    </div>
+                    <span className={`font-mono text-[10px] tabular-nums shrink-0 ${subtleText}`}>
+                      {new Date(item.timestamp).toLocaleDateString()}
+                    </span>
+                  </div>
+                ))
+              )}
+            </div>
+          </div>
+        </div>
+
+        {/* Submit & Track Data Subject Requests */}
+        <div className={`lg:col-span-7 rounded-3xl p-5 sm:p-6 space-y-5 ${cardSurface}`}>
+          <div>
+            <h3 className={`font-['Manrope'] text-sm font-bold ${headingText}`}>
+              Submit Privacy Request or Complaint
+            </h3>
+            <p className={`text-[11px] mt-0.5 ${mutedText}`}>
+              Exercise POPIA/PAIA access, correction, deletion, objection, or complaint rights.
+            </p>
+          </div>
+
+          <form onSubmit={handleSubmitRequest} className="space-y-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className={`block text-[11px] font-semibold mb-1.5 ${mutedText}`}>
+                  Request type
+                </label>
+                <select
+                  value={reqType}
+                  onChange={(e) => setReqType(e.target.value as PrivacyRequestType)}
+                  className={`w-full rounded-xl px-3.5 py-2.5 text-xs outline-none ${
+                    isDark ? 'bg-[#040E18] text-slate-100' : 'bg-slate-50 text-slate-900'
+                  }`}
+                >
+                  {(Object.keys(REQUEST_TYPE_LABELS) as PrivacyRequestType[]).map((key) => (
+                    <option key={key} value={key}>
+                      {REQUEST_TYPE_LABELS[key]}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className={`block text-[11px] font-semibold mb-1.5 ${mutedText}`}>
+                  Requester
+                </label>
+                <div
+                  className={`w-full rounded-xl px-3.5 py-2.5 text-xs flex items-center gap-2 ${
+                    isDark ? 'bg-[#040E18] text-slate-300' : 'bg-slate-50 text-slate-700'
+                  }`}
+                >
+                  <UserCheck className="w-3.5 h-3.5 text-[#00A88F] shrink-0" />
+                  <span className="truncate">{userName}</span>
+                </div>
+              </div>
+            </div>
+
+            <div>
+              <label className={`block text-[11px] font-semibold mb-1.5 ${mutedText}`}>
+                Details (do not paste raw passwords or sensitive ID documents)
+              </label>
+              <textarea
+                value={reqDescription}
+                onChange={(e) => setReqDescription(e.target.value)}
+                rows={3}
+                required
+                placeholder="Describe the record, correction, objection, or concern..."
+                className={`w-full rounded-xl px-3.5 py-2.5 text-xs outline-none resize-none ${
+                  isDark
+                    ? 'bg-[#040E18] text-slate-100 placeholder:text-slate-600'
+                    : 'bg-slate-50 text-slate-900 placeholder:text-slate-400'
+                }`}
+              />
+            </div>
+
+            {reqFeedback && (
+              <div className="rounded-xl bg-[#00A88F]/15 text-[#00A88F] px-3.5 py-2 text-xs font-medium flex items-center gap-2">
+                <CheckCircle2 className="w-4 h-4 shrink-0" />
+                <span>{reqFeedback}</span>
+              </div>
+            )}
+
+            <button
+              type="submit"
+              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#00A88F] hover:bg-[#008f7a] text-white text-xs font-semibold transition-colors cursor-pointer"
+            >
+              <Send className="w-3.5 h-3.5" />
+              <span>Submit privacy request</span>
+            </button>
+          </form>
+
+          {/* Tracking list */}
+          <div className="space-y-2 pt-2">
+            <h4 className={`text-[11px] font-bold uppercase tracking-wider ${subtleText}`}>
+              Request Status Tracker
+            </h4>
+            <div className="space-y-2">
+              {myRequests.length === 0 ? (
+                <p className={`text-xs ${subtleText}`}>No requests submitted yet.</p>
+              ) : (
+                myRequests.map((r) => (
+                  <div
+                    key={r.id}
+                    className={`rounded-xl p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 ${softSurface}`}
+                  >
+                    <div className="space-y-0.5 min-w-0">
+                      <div className="flex items-center gap-2">
+                        <span className="font-mono text-[10px] font-semibold text-[#00A88F] tabular-nums">
+                          {r.id}
+                        </span>
+                        <span className={`text-xs font-semibold ${headingText}`}>
+                          {REQUEST_TYPE_LABELS[r.type]}
+                        </span>
+                      </div>
+                      <p className={`text-[11px] truncate ${mutedText}`}>{r.description}</p>
+                    </div>
+                    <div className="flex items-center gap-2 shrink-0 text-[10px] font-semibold uppercase tracking-wide">
+                      <Clock className="w-3 h-3 text-slate-400" />
+                      <span className={isDark ? 'text-teal-300' : 'text-[#008f7a]'}>
+                        {r.status.replace(/_/g, ' ')}
+                      </span>
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
+          </div>
+
+          <div className={`text-[10px] flex items-center gap-1.5 ${subtleText}`}>
+            <Lock className="w-3 h-3 shrink-0" />
+            <span>Requests are written to the append-only governance audit trail.</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};

@@ -42,13 +42,13 @@ export function canSelfRegisterRole(role: UserRole): boolean {
  * authenticated session holder is a Super Admin ('admin').
  */
 export const ROLE_ALLOWED_PAGES: Record<UserRole, ActivePage[]> = {
-  patient: ['workspace', 'ai-navigator', 'emergency', 'user-profile', 'help'],
-  doctor: ['workspace', 'ai-navigator', 'emergency', 'realtime-exchange', 'user-profile', 'help'],
-  chw: ['workspace', 'ai-navigator', 'emergency', 'sync-audit', 'realtime-exchange', 'user-profile', 'help'],
-  pharmacist: ['workspace', 'counterfeit-scanner', 'sync-audit', 'realtime-exchange', 'user-profile', 'help'],
-  lab: ['workspace', 'sync-audit', 'realtime-exchange', 'user-profile', 'help'],
-  government: ['workspace', 'emergency', 'sync-audit', 'realtime-exchange', 'user-profile', 'help'],
-  researcher: ['workspace', 'user-profile', 'help'],
+  patient: ['workspace', 'ai-navigator', 'emergency', 'user-profile', 'help', 'privacy-centre'],
+  doctor: ['workspace', 'ai-navigator', 'emergency', 'realtime-exchange', 'user-profile', 'help', 'privacy-centre'],
+  chw: ['workspace', 'ai-navigator', 'emergency', 'sync-audit', 'realtime-exchange', 'user-profile', 'help', 'privacy-centre'],
+  pharmacist: ['workspace', 'counterfeit-scanner', 'sync-audit', 'realtime-exchange', 'user-profile', 'help', 'privacy-centre'],
+  lab: ['workspace', 'sync-audit', 'realtime-exchange', 'user-profile', 'help', 'privacy-centre'],
+  government: ['workspace', 'emergency', 'sync-audit', 'realtime-exchange', 'user-profile', 'help', 'privacy-centre'],
+  researcher: ['workspace', 'user-profile', 'help', 'privacy-centre'],
   admin: [
     'workspace',
     'ai-navigator',
@@ -59,6 +59,7 @@ export const ROLE_ALLOWED_PAGES: Record<UserRole, ActivePage[]> = {
     'user-profile',
     'role-onboarding',
     'help',
+    'privacy-centre',
   ],
 };
 

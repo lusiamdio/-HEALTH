@@ -25,6 +25,8 @@ import {
 import { SignUpPanel } from './auth/SignUpPanel';
 import { HelpTutorialSection } from './HelpTutorialSection';
 import { AuthMotionBackdrop } from './auth/AuthMotionBackdrop';
+import { PrivacyGovernanceCentre } from './privacy/PrivacyGovernanceCentre';
+import { PrivacyFooter, type PrivacyCentreSection } from './privacy/PrivacyFooter';
 import {
   requestHighSecurityClinicalBiometricAccess,
   detectDevicePlatform,
@@ -36,7 +38,8 @@ export type TerminalAuthMode =
   | 'register'
   | 'verify-email'
   | 'forgot-password'
-  | 'help';
+  | 'help'
+  | 'privacy';
 
 interface ClinicalTerminalViewProps {
   allUsers: UserAccount[];
@@ -77,6 +80,10 @@ export const ClinicalTerminalView: React.FC<ClinicalTerminalViewProps> = ({
   const [confirmNewPassword, setConfirmNewPassword] = useState('');
   const [resetStep, setResetStep] = useState<1 | 2>(1);
   const [resendCooldown, setResendCooldown] = useState(0);
+  const [privacyTarget, setPrivacyTarget] = useState<{
+    slug?: string;
+    section?: PrivacyCentreSection;
+  }>({});
 
   // Simulated Email Dispatch Preview (for sandboxed preview without SMTP)
   const [simulatedEmail, setSimulatedEmail] = useState<{
@@ -359,6 +366,27 @@ export const ClinicalTerminalView: React.FC<ClinicalTerminalViewProps> = ({
                   const mapped = m === 'verify' ? 'verify-email' : m;
                   switchMode(mapped as TerminalAuthMode);
                 }}
+              />
+            </motion.div>
+          )}
+
+          {/* 1b. PRIVACY & DATA GOVERNANCE CENTRE VIEW */}
+          {authMode === 'privacy' && (
+            <motion.div
+              key="privacy-view"
+              initial={{ opacity: 0, y: 14 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -10 }}
+              transition={{ duration: 0.25, ease: EASE_OUT_EXPO }}
+              className="w-full max-w-6xl relative z-10"
+            >
+              <PrivacyGovernanceCentre
+                initialSlug={privacyTarget.slug}
+                initialSection={privacyTarget.section || 'directory'}
+                isAuthenticated={false}
+                isSuperAdmin={false}
+                variant="auth"
+                onClose={() => switchMode('login')}
               />
             </motion.div>
           )}
@@ -1047,6 +1075,14 @@ export const ClinicalTerminalView: React.FC<ClinicalTerminalViewProps> = ({
           )}
         </AnimatePresence>
       </main>
+      <PrivacyFooter
+        variant="auth"
+        onOpenPrivacy={(slug, section) => {
+          setPrivacyTarget({ slug, section: section || 'directory' });
+          switchMode('privacy');
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+        }}
+      />
     </div>
   );
 };

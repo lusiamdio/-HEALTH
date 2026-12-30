@@ -72,7 +72,8 @@ export type ActivePage =
   | 'role-onboarding'
   | 'counterfeit-scanner'
   | 'realtime-exchange'
-  | 'help';
+  | 'help'
+  | 'privacy-centre';
 
 export interface RoleSubMenuConfig {
   id: string;
@@ -622,6 +623,21 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 >
                   <BookOpen className="w-4 h-4 text-sky-400 shrink-0" />
                   {!isCollapsed && <span>Help & Tutorials</span>}
+                </button>
+
+                {/* Privacy & Data Governance Centre (accessible to all 8 roles) */}
+                <button
+                  type="button"
+                  onClick={() => handleNavigate('privacy-centre')}
+                  className={`w-full flex items-center gap-3 px-3 py-2 rounded-xl text-xs font-semibold transition cursor-pointer ${
+                    activePage === 'privacy-centre'
+                      ? 'bg-slate-800 text-teal-300'
+                      : 'text-slate-300 hover:text-white hover:bg-slate-800/60'
+                  } ${isCollapsed ? 'justify-center px-0' : ''}`}
+                  title="Privacy & Data Governance Centre"
+                >
+                  <Shield className="w-4 h-4 text-[#00A88F] shrink-0" />
+                  {!isCollapsed && <span>Privacy & Governance</span>}
                 </button>
               </div>
             )}

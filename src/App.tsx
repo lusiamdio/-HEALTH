@@ -107,6 +107,12 @@ const HelpTutorialSection = lazy(() =>
 const UserAuthSystemModal = lazy(() =>
   import('./components/auth/UserAuthSystemModal').then((m) => ({ default: m.UserAuthSystemModal }))
 );
+const PrivacyGovernanceCentre = lazy(() =>
+  import('./components/privacy/PrivacyGovernanceCentre').then((m) => ({
+    default: m.PrivacyGovernanceCentre,
+  }))
+);
+import { PrivacyFooter, type PrivacyCentreSection } from './components/privacy/PrivacyFooter';
 
 const WorkspaceLoadingFallback = () => (
   <div className="min-h-[420px] flex flex-col items-center justify-center gap-3 text-slate-500">
@@ -118,6 +124,10 @@ const WorkspaceLoadingFallback = () => (
 export default function App() {
   // First-Screen Authentication Gate: Clinical Terminal must appear first before accessing the platform
   const [isAuthenticated, setIsAuthenticated] = useState<boolean>(false);
+  const [privacyTarget, setPrivacyTarget] = useState<{
+    slug?: string;
+    section?: PrivacyCentreSection;
+  }>({});
 
   // User Profile & Accounts State
   const [allUsers, setAllUsers] = useState<UserAccount[]>(() => loadAllUserAccounts());
@@ -729,6 +739,21 @@ export default function App() {
                 }}
               />
             </div>
+          ) : activePage === 'privacy-centre' ? (
+            <div className="animate-in fade-in duration-200">
+              <PrivacyGovernanceCentre
+                initialSlug={privacyTarget.slug}
+                initialSection={privacyTarget.section || 'directory'}
+                isAuthenticated={true}
+                isSuperAdmin={isSuperAdmin}
+                variant="app"
+                userId={currentUser.id}
+                userName={currentUser.fullName}
+                userEmail={currentUser.email}
+                userRole={currentUser.role}
+                onClose={() => setActivePage('workspace')}
+              />
+            </div>
           ) : activePage === 'realtime-exchange' ? (
             <div className="animate-in fade-in duration-200">
               <RealTimeClinicalExchangeModal
@@ -865,6 +890,14 @@ export default function App() {
           )}
           </Suspense>
         </main>
+        <PrivacyFooter
+          variant="app"
+          onOpenPrivacy={(slug, section) => {
+            setPrivacyTarget({ slug, section: section || 'directory' });
+            setActivePage('privacy-centre');
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+          }}
+        />
       </div>
 
       {/* Role Clearance & Perspective Onboarding Modal (Super Admin Only for multi-role switching) */}
