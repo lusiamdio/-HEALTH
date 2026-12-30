@@ -76,14 +76,28 @@ export const BiometricAuthModal: React.FC<BiometricAuthModalProps> = ({
 
   const handlePinSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (pinCode === '2026' || pinCode.length === 4) {
+    if (!/^\d{4}$/.test(pinCode)) {
+      setPinError('Enter a valid 4-digit numeric passcode.');
+      return;
+    }
+    const savedPin = localStorage.getItem('ihealth_user_backup_pin_v1');
+    if (!savedPin) {
+      localStorage.setItem('ihealth_user_backup_pin_v1', pinCode);
       setScanState('success');
       setTimeout(() => {
         onSuccess();
         onClose();
-      }, 700);
+      }, 600);
+      return;
+    }
+    if (pinCode === savedPin) {
+      setScanState('success');
+      setTimeout(() => {
+        onSuccess();
+        onClose();
+      }, 600);
     } else {
-      setPinError('Invalid PIN code. Please use demo PIN 2026');
+      setPinError('Incorrect 4-digit backup passcode.');
     }
   };
 
@@ -273,7 +287,9 @@ export const BiometricAuthModal: React.FC<BiometricAuthModalProps> = ({
                 </div>
                 <h4 className="text-sm font-bold text-white">Emergency Healthcare Passcode</h4>
                 <p className="text-xs text-slate-400">
-                  Enter your 4-digit backup PIN code (Demo PIN: <strong className="text-teal-300">2026</strong>)
+                  {typeof window !== 'undefined' && localStorage.getItem('ihealth_user_backup_pin_v1')
+                    ? 'Enter your configured 4-digit backup passcode.'
+                    : 'Set a 4-digit backup passcode for emergency access.'}
                 </p>
               </div>
 

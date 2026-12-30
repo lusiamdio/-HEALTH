@@ -32,9 +32,11 @@ import {
   addPharmacyItem,
   getLabSpecimens,
   addLabSpecimen,
+  validateLabSpecimen,
   subscribeToStore,
   resetToStandardRegistry,
 } from '../data/clinicalDataStore';
+import { sendSharedEvent } from '../data/realTimeClinicalExchange';
 import { CounterfeitDrugScannerModal } from './CounterfeitDrugScannerModal';
 import { LabSpecimenChainOfCustody } from './LabSpecimenChainOfCustody';
 import { MedicationSeasonalDemandForecast } from './MedicationSeasonalDemandForecast';
@@ -109,28 +111,46 @@ export const PharmacyLabView: React.FC<PharmacyLabViewProps> = ({
     }
   }, [currentRole, externalTab, isSuperAdmin]);
   const [labSearch, setLabSearch] = useState('');
-  const [sampleDispatched, setSampleDispatched] = useState<string | null>(null);
   const [isScannerModalOpen, setIsScannerModalOpen] = useState(false);
   const [stockAlertDismissed, setStockAlertDismissed] = useState(false);
   const [criticalThreshold, setCriticalThreshold] = useState<number>(100);
   const [isSyncingAlerts, setIsSyncingAlerts] = useState<boolean>(false);
   const [alertSyncNotice, setAlertSyncNotice] = useState<string | null>(null);
-  const [referralSentMap, setReferralSentMap] = useState<Record<string, boolean>>({});
+  const [referralSentMap, setReferralSentMap] = useState<Record<string, boolean>>(() => {
+    try {
+      const raw = localStorage.getItem('ihealth_referral_sent_map_v1');
+      return raw ? (JSON.parse(raw) as Record<string, boolean>) : {};
+    } catch {
+      return {};
+    }
+  });
   const [activeFacilityDetails, setActiveFacilityDetails] = useState<string | null>(null);
 
   // Filter medicines below defined threshold
   const criticalShortageItems = medicines.filter((m) => m.quantity <= criticalThreshold);
 
-  // Sync alerts across regional pharmacy mesh
+  // Broadcast critical stock alerts into the live cross-role clinical exchange
   const handleSyncAlerts = () => {
     setIsSyncingAlerts(true);
-    setTimeout(() => {
+    const names = criticalShortageItems.slice(0, 4).map((i) => i.name).join(', ');
+    sendSharedEvent({
+      senderRole: currentRole === 'lab' ? 'lab' : 'pharmacist',
+      senderName: currentRole === 'lab' ? 'Diagnostic Lab Operations' : 'Regional Pharmacy Desk',
+      targetRole: 'government',
+      category: 'clinical_alert',
+      title: `Critical Stock Broadcast (${criticalShortageItems.length} items below ${criticalThreshold})`,
+      content: names
+        ? `Threshold breach for ${selectedCountry.name}: ${names}. Requesting regional FEFO rebalance.`
+        : `All monitored stock items in ${selectedCountry.name} checked above threshold ${criticalThreshold}.`,
+      priority: criticalShortageItems.length > 0 ? 'urgent' : 'routine',
+    });
+    window.setTimeout(() => {
       setIsSyncingAlerts(false);
       setAlertSyncNotice(
-        `Critical stock broadcast synced with ${selectedCountry.name} National Emergency Supply Mesh.`
+        `Broadcast dispatched to ${selectedCountry.name} Real-Time Clinical Exchange (${criticalShortageItems.length} shortage items).`
       );
-      setTimeout(() => setAlertSyncNotice(null), 4000);
-    }, 1200);
+      window.setTimeout(() => setAlertSyncNotice(null), 4000);
+    }, 300);
   };
 
   return (
@@ -676,10 +696,11 @@ export const PharmacyLabView: React.FC<PharmacyLabViewProps> = ({
 
                     {sample.status === 'processing' && (
                       <button
-                        onClick={() => setSampleDispatched(sample.id)}
-                        className="px-3 py-1 bg-slate-900 text-white rounded-lg text-xs font-semibold hover:bg-slate-800 transition"
+                        type="button"
+                        onClick={() => setSpecimens(validateLabSpecimen(sample.id))}
+                        className="px-3 py-1 bg-slate-900 text-white rounded-lg text-xs font-semibold hover:bg-slate-800 transition cursor-pointer"
                       >
-                        {sampleDispatched === sample.id ? 'Validated' : 'Validate Result'}
+                        Validate Result
                       </button>
                     )}
                   </div>
@@ -873,8 +894,28 @@ export const PharmacyLabView: React.FC<PharmacyLabViewProps> = ({
               </div>
 
               <button
+                type="button"
+                disabled={Boolean(referralSentMap['primary'])}
                 onClick={() => {
-                  setReferralSentMap((prev) => ({ ...prev, primary: true }));
+                  sendSharedEvent({
+                    senderRole: currentRole === 'lab' ? 'lab' : 'pharmacist',
+                    senderName: currentRole === 'lab' ? 'Diagnostic Lab Team' : 'Pharmacy Referral Desk',
+                    targetRole: 'doctor',
+                    category: 'referral',
+                    title: `Urgent Pulmonology Referral: REF-2026-901 → ${selectedCountry.primaryHospital}`,
+                    patientName: 'Samuel Ochieng (46y)',
+                    content: 'Requires Pulmonology & GeneXpert MDR-TB Isolation. Negative pressure room matched (98%).',
+                    priority: 'urgent',
+                  });
+                  setReferralSentMap((prev) => {
+                    const next = { ...prev, primary: true };
+                    try {
+                      localStorage.setItem('ihealth_referral_sent_map_v1', JSON.stringify(next));
+                    } catch {
+                      // ignore
+                    }
+                    return next;
+                  });
                 }}
                 className={`px-4 py-2 rounded-xl text-xs font-bold shrink-0 shadow transition flex items-center gap-1.5 ${
                   referralSentMap['primary']

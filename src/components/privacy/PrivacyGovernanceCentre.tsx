@@ -13,6 +13,8 @@ import {
   Users,
   FileText,
   Info,
+  Link2,
+  Check,
 } from 'lucide-react';
 import {
   PRIVACY_POLICY_PAGES,
@@ -70,6 +72,7 @@ export const PrivacyGovernanceCentre: React.FC<PrivacyGovernanceCentreProps> = (
   );
   const [searchQuery, setSearchQuery] = useState('');
   const [categoryFilter, setCategoryFilter] = useState<PolicyCategory | 'All'>('All');
+  const [copiedLink, setCopiedLink] = useState(false);
 
   useEffect(() => {
     if (initialSlug) {
@@ -79,6 +82,37 @@ export const PrivacyGovernanceCentre: React.FC<PrivacyGovernanceCentreProps> = (
       setActiveSection(initialSection === 'command' && !isSuperAdmin ? 'directory' : initialSection);
     }
   }, [initialSlug, initialSection, isSuperAdmin]);
+
+  // Keep URL hash in sync for shareable policy deep links and browser navigation
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const nextHash =
+      activeSection === 'directory'
+        ? `#${selectedSlug}`
+        : activeSection === 'trust'
+        ? '#/trust-centre'
+        : activeSection === 'consent'
+        ? '#/consent-management'
+        : '#/governance-command';
+    if (window.location.hash !== nextHash) {
+      window.history.replaceState(null, '', nextHash);
+    }
+  }, [activeSection, selectedSlug]);
+
+  useEffect(() => {
+    const onHashChange = () => {
+      const h = window.location.hash.replace(/^#/, '');
+      if (h === '/trust-centre') setActiveSection('trust');
+      else if (h === '/consent-management') setActiveSection('consent');
+      else if (h === '/governance-command' && isSuperAdmin) setActiveSection('command');
+      else if (PRIVACY_POLICY_PAGES.some((p) => p.slug === h)) {
+        setSelectedSlug(h);
+        setActiveSection('directory');
+      }
+    };
+    window.addEventListener('hashchange', onHashChange);
+    return () => window.removeEventListener('hashchange', onHashChange);
+  }, [isSuperAdmin]);
 
   const filteredPolicies = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -107,6 +141,13 @@ export const PrivacyGovernanceCentre: React.FC<PrivacyGovernanceCentreProps> = (
     a.download = `ihealth${policy.slug.replace(/\//g, '-')}.md`;
     a.click();
     URL.revokeObjectURL(url);
+  };
+
+  const handleCopyLink = (policy: PrivacyPolicyPage) => {
+    const shareUrl = `${window.location.origin}${window.location.pathname}#${policy.slug}`;
+    navigator.clipboard?.writeText(shareUrl).catch(() => {});
+    setCopiedLink(true);
+    window.setTimeout(() => setCopiedLink(false), 2000);
   };
 
   const cardSurface = isDark ? 'bg-[#071625] text-slate-100' : 'bg-white text-slate-900';
@@ -310,18 +351,41 @@ export const PrivacyGovernanceCentre: React.FC<PrivacyGovernanceCentreProps> = (
                   {activePolicy.summary}
                 </p>
               </div>
-              <button
-                type="button"
-                onClick={() => handleDownloadPolicy(activePolicy)}
-                className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold transition-colors cursor-pointer shrink-0 ${
-                  isDark
-                    ? 'bg-[#0B2035] hover:bg-[#102d49] text-teal-300'
-                    : 'bg-slate-100 hover:bg-slate-200 text-slate-800'
-                }`}
-              >
-                <Download className="w-3.5 h-3.5" />
-                <span>Download copy</span>
-              </button>
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => handleCopyLink(activePolicy)}
+                  className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold transition-colors cursor-pointer ${
+                    isDark
+                      ? 'bg-[#0B2035] hover:bg-[#102d49] text-slate-200'
+                      : 'bg-slate-100 hover:bg-slate-200 text-slate-700'
+                  }`}
+                >
+                  {copiedLink ? (
+                    <>
+                      <Check className="w-3.5 h-3.5 text-[#00A88F]" />
+                      <span>Copied</span>
+                    </>
+                  ) : (
+                    <>
+                      <Link2 className="w-3.5 h-3.5" />
+                      <span>Copy link</span>
+                    </>
+                  )}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleDownloadPolicy(activePolicy)}
+                  className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold transition-colors cursor-pointer ${
+                    isDark
+                      ? 'bg-[#0B2035] hover:bg-[#102d49] text-teal-300'
+                      : 'bg-slate-100 hover:bg-slate-200 text-slate-800'
+                  }`}
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  <span>Download copy</span>
+                </button>
+              </div>
             </div>
 
             {/* Metadata strip */}

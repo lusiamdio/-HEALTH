@@ -36,88 +36,24 @@ interface VitalDataPoint {
   notes?: string;
 }
 
-const SEVEN_DAY_VITALS: VitalDataPoint[] = [
-  {
-    day: 'Thu',
-    date: 'Sep 04',
-    systolic: 128,
-    diastolic: 82,
-    heartRate: 72,
-    bloodGlucose: 5.6,
-    spo2: 98,
-    status: 'normal',
-    notes: 'Morning resting reading. Stable on Amlodipine.',
-  },
-  {
-    day: 'Fri',
-    date: 'Sep 05',
-    systolic: 130,
-    diastolic: 84,
-    heartRate: 74,
-    bloodGlucose: 5.8,
-    spo2: 98,
-    status: 'normal',
-    notes: 'Post-walk telemetry reading.',
-  },
-  {
-    day: 'Sat',
-    date: 'Sep 06',
-    systolic: 132,
-    diastolic: 85,
-    heartRate: 76,
-    bloodGlucose: 6.1,
-    spo2: 97,
-    status: 'normal',
-    notes: 'Community market visit.',
-  },
-  {
-    day: 'Sun',
-    date: 'Sep 07',
-    systolic: 135,
-    diastolic: 88,
-    heartRate: 78,
-    bloodGlucose: 6.4,
-    spo2: 98,
-    status: 'normal',
-    notes: 'Evening post-dinner check.',
-  },
-  {
-    day: 'Mon',
-    date: 'Sep 08',
-    systolic: 144,
-    diastolic: 92,
-    heartRate: 84,
-    bloodGlucose: 6.9,
-    spo2: 97,
-    status: 'elevated',
-    notes: 'Detected spike: Calm health alert dispatched to Dr. Simao.',
-  },
-  {
-    day: 'Tue',
-    date: 'Sep 09',
-    systolic: 138,
-    diastolic: 89,
-    heartRate: 80,
-    bloodGlucose: 6.2,
-    spo2: 98,
-    status: 'elevated',
-    notes: 'Teleconsultation follow-up scheduled.',
-  },
-  {
-    day: 'Wed (Today)',
-    date: 'Sep 10',
-    systolic: 132,
-    diastolic: 84,
-    heartRate: 75,
-    bloodGlucose: 5.9,
-    spo2: 98,
-    status: 'normal',
-    notes: 'Omron Evolv cuff synced 2 minutes ago.',
-  },
-];
+const SEVEN_DAY_VITALS: VitalDataPoint[] = [];
 
 export const VitalsHistoryChart: React.FC = () => {
   const [activeMetric, setActiveMetric] = useState<'bp' | 'hr' | 'glucose' | 'spo2'>('bp');
+
+  if (SEVEN_DAY_VITALS.length === 0) {
+    return (
+      <div className="bg-white rounded-2xl p-8 text-center space-y-2 shadow-2xs">
+        <Activity className="w-7 h-7 text-slate-300 mx-auto" />
+        <h3 className="text-sm font-bold text-slate-900 font-['Manrope']">
+          No vital history recorded yet
+        </h3>
+        <p className="text-xs text-slate-500 max-w-sm mx-auto">
+          Demo vital sign readings have been removed. Log new readings to display live physiological trends.
+        </p>
+      </div>
+    );
+  }
 
   return (
     <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-2xs space-y-6">

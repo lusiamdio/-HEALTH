@@ -193,13 +193,10 @@ export const PatientDashboard: React.FC<PatientDashboardProps> = ({
   const [paymentStep, setPaymentStep] = useState<PaymentStep>('select');
 
   // Selected Service/Item for payment
-  const [activeDoctorForPayment, setActiveDoctorForPayment] = useState<DoctorConsultationListing>(DOCTORS_ROSTER[0]);
-  const [selectedMedicationsForOrder, setSelectedMedicationsForOrder] = useState<Array<{ item: SelfMedicationCatalogItem; quantity: number }>>([
-    { item: SELF_MEDICATION_CATALOG[0], quantity: 1 },
-    { item: SELF_MEDICATION_CATALOG[1], quantity: 1 },
-  ]);
+  const [activeDoctorForPayment, setActiveDoctorForPayment] = useState<DoctorConsultationListing | null>(DOCTORS_ROSTER[0] || null);
+  const [selectedMedicationsForOrder, setSelectedMedicationsForOrder] = useState<Array<{ item: SelfMedicationCatalogItem; quantity: number }>>([]);
   const [deliveryMethod, setDeliveryMethod] = useState<'courier' | 'pickup'>('courier');
-  const [deliveryAddress, setDeliveryAddress] = useState('Kibera District, Sector 4, Nairobi');
+  const [deliveryAddress, setDeliveryAddress] = useState('');
 
   // Payment credentials
   const [paymentMethod, setPaymentMethod] = useState<'mpesa' | 'mtn_momo' | 'airtel_money' | 'orange_money' | 'card' | 'sovereign_wallet'>('mpesa');
@@ -305,6 +302,7 @@ export const PatientDashboard: React.FC<PatientDashboardProps> = ({
   // Authorize Pending Consultation directly with biometrics
   const handleAuthorizePendingConsultation = (settlementItem: PaymentSettlementItem) => {
     const matchedDoc = DOCTORS_ROSTER.find((d) => d.name === settlementItem.beneficiaryName) || DOCTORS_ROSTER[0];
+    if (!matchedDoc) return;
     setActiveDoctorForPayment(matchedDoc);
     setPaymentFlowType('doctor_consultation');
     setPaymentMethod(settlementItem.paymentMethod);
@@ -1965,8 +1963,11 @@ export const PatientDashboard: React.FC<PatientDashboardProps> = ({
                         </span>
                         <button
                           type="button"
-                          onClick={() => handleInitiateDoctorPayment(doctorProfile, apt.id)}
-                          className="px-3.5 py-2 bg-[#071A2B] hover:bg-slate-800 text-teal-300 rounded-lg text-xs font-bold transition flex items-center gap-1.5 cursor-pointer shadow-sm"
+                          disabled={!doctorProfile}
+                          onClick={() => {
+                            if (doctorProfile) handleInitiateDoctorPayment(doctorProfile, apt.id);
+                          }}
+                          className="px-3.5 py-2 bg-[#071A2B] hover:bg-slate-800 disabled:opacity-50 disabled:cursor-not-allowed text-teal-300 rounded-lg text-xs font-bold transition flex items-center gap-1.5 cursor-pointer shadow-sm"
                         >
                           <CreditCard className="w-3.5 h-3.5 text-teal-400" />
                           <span>Pay Doctor Fee</span>

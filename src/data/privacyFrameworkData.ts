@@ -826,7 +826,7 @@ export const PRIVACY_POLICY_PAGES: PrivacyPolicyPage[] = [
           'This manual explains how members of the public and data subjects may request access to records held by !health in accordance with South Africa’s Promotion of Access to Information Act 2 of 2000 (PAIA).',
         ],
         bullets: [
-          'Information Officer (Placeholder): Replace with appointed Information Officer name, physical address, telephone, and verified email before launch.',
+          'Information Officer details: Insert appointed Information Officer name, physical address, telephone, and verified email prior to production launch.',
           'Available Record Categories: Governance policies, public health transparency reports, personal health records (subject to verification), and operational compliance summaries.',
           'Refusal Grounds: Requests may be refused solely on recognized statutory grounds (e.g., third-party privacy protection, legal privilege, or health record protection).',
           'Regulator Guide: Requesters may consult the official Information Regulator PAIA Guide.',
@@ -1100,37 +1100,7 @@ export function loadAuditLog(): ImmutableAuditEntry[] {
   } catch {
     // ignore storage read failure
   }
-  const seedTs = '2026-12-29T08:00:00.000Z';
-  const seed: ImmutableAuditEntry[] = [
-    {
-      id: 'AUD-2026-0001',
-      timestamp: seedTs,
-      actorId: 'system',
-      actorName: 'Privacy Governance Engine',
-      actorRole: 'system',
-      action: 'FRAMEWORK_INITIALIZED',
-      resource: 'policy-directory',
-      detail: 'Loaded 20 POPIA/PAIA/NHA/GDPR draft template policies (v2026.1-draft).',
-      integrityHash: simpleHash(`AUD-2026-0001|${seedTs}|FRAMEWORK_INITIALIZED`),
-    },
-    {
-      id: 'AUD-2026-0002',
-      timestamp: '2026-12-29T08:15:00.000Z',
-      actorId: 'system',
-      actorName: 'RBAC Guardrail',
-      actorRole: 'system',
-      action: 'SUPER_ADMIN_GATE_ACTIVE',
-      resource: 'data-protection-command',
-      detail: 'Restricted Governance Command & role management strictly to Super Admin role.',
-      integrityHash: simpleHash('AUD-2026-0002|2026-12-29T08:15:00.000Z|SUPER_ADMIN_GATE_ACTIVE'),
-    },
-  ];
-  try {
-    localStorage.setItem(KEYS.audit, JSON.stringify(seed));
-  } catch {
-    // ignore storage write failure
-  }
-  return seed;
+  return [];
 }
 
 /**
@@ -1290,26 +1260,7 @@ export function loadPrivacyRequests(): PrivacyRequestRecord[] {
   } catch {
     // ignore
   }
-  const seed: PrivacyRequestRecord[] = [
-    {
-      id: 'DSR-2026-101',
-      userId: 'sample-patient-01',
-      requesterName: 'Illustrative Record (Sample)',
-      requesterEmail: 'sample.patient@example.invalid',
-      type: 'access',
-      description: 'Illustrative data access request showing workflow status tracking prior to production launch.',
-      status: 'in_review',
-      submittedAt: '2026-12-20T09:30:00.000Z',
-      updatedAt: '2026-12-21T14:15:00.000Z',
-      assignedTo: 'Information Officer (Pending Appointment)',
-    },
-  ];
-  try {
-    localStorage.setItem(KEYS.requests, JSON.stringify(seed));
-  } catch {
-    // ignore
-  }
-  return seed;
+  return [];
 }
 
 export function submitPrivacyRequest(
@@ -1378,26 +1329,7 @@ export function loadSecurityIncidents(): SecurityIncidentRecord[] {
   } catch {
     // ignore
   }
-  const seed: SecurityIncidentRecord[] = [
-    {
-      id: 'INC-2026-01',
-      title: 'Illustrative Tabletop Exercise — Unrecognized Tablet Session',
-      severity: 'low',
-      status: 'closed',
-      detectedAt: '2026-12-10T11:20:00.000Z',
-      reportedBy: 'Security Readiness Drill',
-      affectedDataCategories: 'Simulated metadata only (no real patient data)',
-      estimatedSubjects: 0,
-      regulatorNotificationStatus: 'N/A — tabletop simulation (POPIA s. 22 applies to real compromises with no low-risk exception)',
-      remediationSummary: 'Verified session revocation and append-only audit trail workflow.',
-    },
-  ];
-  try {
-    localStorage.setItem(KEYS.incidents, JSON.stringify(seed));
-  } catch {
-    // ignore
-  }
-  return seed;
+  return [];
 }
 
 export function reportSecurityIncident(
@@ -1430,49 +1362,351 @@ export function reportSecurityIncident(
   return updated;
 }
 
-// --- Illustrative Governance Registers (Super Admin Data Protection Command) ---
-export const DATA_INVENTORY_ROPA: DataInventoryRow[] = [
-  { id: 'ROPA-01', processName: 'Account Identity & Role Access', dataCategories: 'Name, email, role, device type', purpose: 'Authentication & RBAC isolation', lawfulBasis: 'Contract / Legitimate Interest', retention: 'Account life + 90 days', crossBorder: 'Configurable region', owner: 'Platform Security' },
-  { id: 'ROPA-02', processName: 'Clinical Charting & Referrals', dataCategories: 'Special personal health data, notes, meds', purpose: 'Direct patient care', lawfulBasis: 'POPIA s. 27 / NHA 61/2003', retention: 'Min. 6 yrs (adult) / age 21 (minor)', crossBorder: 'Local preferred', owner: 'Clinical Director' },
-  { id: 'ROPA-03', processName: 'Laboratory & Cold-Chain Logs', dataCategories: 'Specimen IDs, assays, temperatures', purpose: 'Diagnostic accuracy & safety', lawfulBasis: 'Statutory healthcare duty', retention: 'Min. 6 years', crossBorder: 'None', owner: 'Lab Operations' },
-  { id: 'ROPA-04', processName: 'Epidemic Surveillance (EWARS)', dataCategories: 'Aggregated syndrome counts, region', purpose: 'National public health response', lawfulBasis: 'Statutory duty / de-identification', retention: '10 years (aggregated)', crossBorder: 'None', owner: 'Public Health Lead' },
-  { id: 'ROPA-05', processName: 'Consent & Audit Ledger', dataCategories: 'User ID, timestamps, policy versions', purpose: 'Accountability & legal proof', lawfulBasis: 'Legal obligation (POPIA s. 19)', retention: '5 years append-only', crossBorder: 'None', owner: 'Information Officer' },
-];
+// --- Governance Registers (Clean operational defaults — populated by Super Admin) ---
+export const DATA_INVENTORY_ROPA: DataInventoryRow[] = [];
 
-export const OPERATOR_REGISTER: OperatorRow[] = [
-  { id: 'OP-01', name: 'Primary Cloud Hosting (TBD)', service: 'Compute & Encrypted Database', region: 'South Africa (Cape Town recommended)', dataProcessed: 'Encrypted platform records', agreementStatus: 'Draft DPA', safeguard: 'Pending legal review & TLS 1.3' },
-  { id: 'OP-02', name: 'Transactional Email / SMS Gateway (TBD)', service: 'OTP & care reminder delivery', region: 'Regional / EU adequacy', dataProcessed: 'Email / phone & non-sensitive alerts', agreementStatus: 'Under Review', safeguard: 'Zero diagnostic payloads in SMS' },
-  { id: 'OP-03', name: 'AI Inference Provider (Optional)', service: 'Assistive navigation summaries', region: 'Enterprise zero-retention endpoint', dataProcessed: 'Consented prompts only', agreementStatus: 'Draft DPA', safeguard: 'No model training opt-out' },
-];
+export const OPERATOR_REGISTER: OperatorRow[] = [];
 
-export const RETENTION_SCHEDULE: RetentionRow[] = [
-  { id: 'RET-01', recordType: 'Adult clinical records', activePeriod: 'Active care duration', archivePeriod: 'Min. 6 years post last visit', disposalMethod: 'Cryptographic erasure (post hold check)', legalBasis: 'HPCSA / NHA guidance' },
-  { id: 'RET-02', recordType: 'Minor patient records', activePeriod: 'Until age 18', archivePeriod: 'Until age 21 (min. 3 yrs post majority)', disposalMethod: 'Cryptographic erasure', legalBasis: 'POPIA s. 35 / HPCSA' },
-  { id: 'RET-03', recordType: 'Pharmacy dispensing logs', activePeriod: '2 years active', archivePeriod: '5 years archived', disposalMethod: 'Secure disposal', legalBasis: 'Medicines Control Regs' },
-  { id: 'RET-04', recordType: 'Immutable privacy & RBAC audit log', activePeriod: '5 years online', archivePeriod: '2 years cold archive', disposalMethod: 'Verified destruction', legalBasis: 'POPIA s. 19 accountability' },
-  { id: 'RET-05', recordType: 'Unverified draft registrations', activePeriod: '30 days', archivePeriod: '60 days purge window', disposalMethod: 'Automated deletion', legalBasis: 'POPIA s. 14 minimization' },
-];
+export const RETENTION_SCHEDULE: RetentionRow[] = [];
 
-export const INTERNATIONAL_TRANSFERS: TransferAssessmentRow[] = [
-  { id: 'TIA-01', recipient: 'Regional Cloud Failover (Example)', country: 'EU / Ireland (GDPR Adequate)', mechanism: 'POPIA s. 72(1)(a) & Standard Clauses', riskRating: 'Low', reviewStatus: 'Template pending counsel' },
-  { id: 'TIA-02', recipient: 'Optional AI API Endpoint (Example)', country: 'United States', mechanism: 'Explicit consent + DPA + Zero Data Retention', riskRating: 'Elevated', reviewStatus: 'Requires TIA sign-off' },
-];
+export const INTERNATIONAL_TRANSFERS: TransferAssessmentRow[] = [];
 
-export const AI_MODEL_INVENTORY: AiModelInventoryRow[] = [
-  { id: 'AIM-01', modelName: 'AI Health Navigator', purpose: 'Multilingual triage guidance & patient navigation', humanOversight: 'Mandatory disclaimer; clinician escalation button', dataInputs: 'Opt-in symptom text & language preference', riskTier: 'High-Risk Clinical', biasReviewDate: 'Scheduled prior to launch' },
-  { id: 'AIM-02', modelName: 'Pharmacy Stock Forecasting', purpose: 'FEFO replenishment & shortage trend alerts', humanOversight: 'Pharmacist approves all stock transfers', dataInputs: 'Aggregated dispensing volume (non-PII)', riskTier: 'Minimal', biasReviewDate: 'Quarterly review' },
-  { id: 'AIM-03', modelName: 'SOAP Documentation Copilot', purpose: 'Draft structured clinical notes for review', humanOversight: 'Physician edits & signs every record', dataInputs: 'Consented consultation notes', riskTier: 'High-Risk Clinical', biasReviewDate: 'Scheduled prior to launch' },
-];
+export const AI_MODEL_INVENTORY: AiModelInventoryRow[] = [];
 
-export const COMPLIANCE_CHECKLIST: ComplianceChecklistItem[] = [
-  { id: 'CHK-01', domain: 'Governance', requirement: 'Appoint & register Information Officer with Information Regulator SA', statute: 'POPIA s. 55', status: 'Requires Counsel', owner: 'Executive / Legal' },
-  { id: 'CHK-02', domain: 'Openness', requirement: 'Publish finalized PAIA s. 51 Manual & Privacy Policy', statute: 'PAIA s. 51 / POPIA s. 18', status: 'Draft Template', owner: 'Information Officer' },
-  { id: 'CHK-03', domain: 'Security', requirement: 'Replace localStorage demo store with encrypted backend & KMS', statute: 'POPIA s. 19', status: 'Requires Counsel', owner: 'Engineering Lead' },
-  { id: 'CHK-04', domain: 'Access Control', requirement: 'Enforce strict 8-role RBAC with Super Admin separation', statute: 'POPIA s. 19 / NHA s. 14', status: 'Operational Control', owner: 'Platform Security' },
-  { id: 'CHK-05', domain: 'Biometrics', requirement: 'Restrict biometric login to mobile/tablet passkeys (no raw templates)', statute: 'POPIA s. 26', status: 'Operational Control', owner: 'Auth Team' },
-  { id: 'CHK-06', domain: 'Breach Response', requirement: 'POPIA s. 22 incident workflow (no low-risk reporting exception)', statute: 'POPIA s. 22', status: 'Operational Control', owner: 'Security & Legal' },
-  { id: 'CHK-07', domain: 'Research', requirement: 'Distinguish pseudonymized vs. truly anonymous data & k-anonymity', statute: 'POPIA s. 27 / NHA s. 71', status: 'In Review', owner: 'Research Governance' },
-];
+export const COMPLIANCE_CHECKLIST: ComplianceChecklistItem[] = [];
+
+// --- Dynamic Persistence Helpers for Governance Registers & Authorized Providers ---
+export interface AuthorizedProviderRecord {
+  id: string;
+  name: string;
+  scope: string;
+  active: boolean;
+  updatedAt: string;
+}
+
+const REG_KEYS = {
+  providers: 'ihealth_privacy_providers_v1',
+  ropa: 'ihealth_privacy_ropa_v1',
+  operators: 'ihealth_privacy_operators_v1',
+  retention: 'ihealth_privacy_retention_v1',
+  transfers: 'ihealth_privacy_transfers_v1',
+  aiModels: 'ihealth_privacy_ai_models_v1',
+  checklist: 'ihealth_privacy_checklist_v1',
+};
+
+function readList<T>(key: string, fallback: T[]): T[] {
+  try {
+    const raw = localStorage.getItem(key);
+    if (raw) return JSON.parse(raw) as T[];
+  } catch {
+    // ignore storage errors
+  }
+  return fallback;
+}
+
+function writeList<T>(key: string, list: T[]): void {
+  try {
+    localStorage.setItem(key, JSON.stringify(list));
+  } catch {
+    // ignore storage errors
+  }
+}
+
+export function loadAuthorizedProviders(userId: string): AuthorizedProviderRecord[] {
+  const all = readList<Record<string, AuthorizedProviderRecord[]>>(REG_KEYS.providers, {} as never);
+  const map = typeof all === 'object' && all !== null && !Array.isArray(all) ? (all as Record<string, AuthorizedProviderRecord[]>) : {};
+  if (map[userId]) return map[userId];
+  return [];
+}
+
+function saveUserProviders(userId: string, list: AuthorizedProviderRecord[]): void {
+  let map: Record<string, AuthorizedProviderRecord[]> = {};
+  try {
+    const raw = localStorage.getItem(REG_KEYS.providers);
+    if (raw) map = JSON.parse(raw) as Record<string, AuthorizedProviderRecord[]>;
+  } catch {
+    map = {};
+  }
+  map[userId] = list;
+  writeList(REG_KEYS.providers, map as never);
+}
+
+export function toggleAuthorizedProvider(
+  userId: string,
+  userName: string,
+  userRole: string,
+  providerId: string
+): AuthorizedProviderRecord[] {
+  const current = loadAuthorizedProviders(userId);
+  const now = new Date().toISOString();
+  let toggledName = providerId;
+  let nextActive = false;
+  const next = current.map((p) => {
+    if (p.id !== providerId) return p;
+    toggledName = p.name;
+    nextActive = !p.active;
+    return { ...p, active: nextActive, updatedAt: now };
+  });
+  saveUserProviders(userId, next);
+  appendAuditEntry(
+    userId,
+    userName,
+    userRole,
+    nextActive ? 'PROVIDER_AUTHORIZED' : 'PROVIDER_PAUSED',
+    `provider:${providerId}`,
+    `${toggledName} sharing set to ${nextActive ? 'authorized' : 'paused'}.`
+  );
+  return next;
+}
+
+export function addAuthorizedProvider(
+  userId: string,
+  userName: string,
+  userRole: string,
+  name: string,
+  scope: string
+): AuthorizedProviderRecord[] {
+  const current = loadAuthorizedProviders(userId);
+  const entry: AuthorizedProviderRecord = {
+    id: `prv-${Date.now().toString().slice(-5)}`,
+    name,
+    scope,
+    active: true,
+    updatedAt: new Date().toISOString(),
+  };
+  const next = [entry, ...current];
+  saveUserProviders(userId, next);
+  appendAuditEntry(
+    userId,
+    userName,
+    userRole,
+    'PROVIDER_ADDED',
+    `provider:${entry.id}`,
+    `Authorized care recipient "${name}" for ${scope}.`
+  );
+  return next;
+}
+
+export function removeAuthorizedProvider(
+  userId: string,
+  userName: string,
+  userRole: string,
+  providerId: string
+): AuthorizedProviderRecord[] {
+  const current = loadAuthorizedProviders(userId);
+  const target = current.find((p) => p.id === providerId);
+  const next = current.filter((p) => p.id !== providerId);
+  saveUserProviders(userId, next);
+  appendAuditEntry(
+    userId,
+    userName,
+    userRole,
+    'PROVIDER_REMOVED',
+    `provider:${providerId}`,
+    `Removed authorized recipient "${target?.name || providerId}".`
+  );
+  return next;
+}
+
+export function updateSecurityIncidentStatus(
+  id: string,
+  status: IncidentStatus,
+  regulatorNotificationStatus: string,
+  adminId: string,
+  adminName: string
+): SecurityIncidentRecord[] {
+  const existing = loadSecurityIncidents();
+  const updated = existing.map((inc) =>
+    inc.id === id ? { ...inc, status, regulatorNotificationStatus } : inc
+  );
+  writeList(KEYS.incidents, updated);
+  appendAuditEntry(
+    adminId,
+    adminName,
+    'admin',
+    'SECURITY_INCIDENT_UPDATED',
+    `incident:${id}`,
+    `Updated incident status to ${status}.`
+  );
+  return updated;
+}
+
+export function loadRopaEntries(): DataInventoryRow[] {
+  return readList(REG_KEYS.ropa, DATA_INVENTORY_ROPA);
+}
+
+export function addRopaEntry(
+  row: Omit<DataInventoryRow, 'id'>,
+  adminId: string,
+  adminName: string
+): DataInventoryRow[] {
+  const current = loadRopaEntries();
+  const nextRow: DataInventoryRow = {
+    ...row,
+    id: `ROPA-${String(current.length + 1).padStart(2, '0')}`,
+  };
+  const updated = [nextRow, ...current];
+  writeList(REG_KEYS.ropa, updated);
+  appendAuditEntry(adminId, adminName, 'admin', 'ROPA_ENTRY_ADDED', `ropa:${nextRow.id}`, `Added processing activity: ${row.processName}.`);
+  return updated;
+}
+
+export function loadOperatorEntries(): OperatorRow[] {
+  return readList(REG_KEYS.operators, OPERATOR_REGISTER);
+}
+
+export function addOperatorEntry(
+  op: Omit<OperatorRow, 'id'>,
+  adminId: string,
+  adminName: string
+): OperatorRow[] {
+  const current = loadOperatorEntries();
+  const nextOp: OperatorRow = {
+    ...op,
+    id: `OP-${String(current.length + 1).padStart(2, '0')}`,
+  };
+  const updated = [nextOp, ...current];
+  writeList(REG_KEYS.operators, updated);
+  appendAuditEntry(adminId, adminName, 'admin', 'OPERATOR_ADDED', `operator:${nextOp.id}`, `Added operator ${op.name} (${op.agreementStatus}).`);
+  return updated;
+}
+
+export function updateOperatorStatus(
+  id: string,
+  agreementStatus: OperatorRow['agreementStatus'],
+  adminId: string,
+  adminName: string
+): OperatorRow[] {
+  const updated = loadOperatorEntries().map((o) =>
+    o.id === id ? { ...o, agreementStatus } : o
+  );
+  writeList(REG_KEYS.operators, updated);
+  appendAuditEntry(adminId, adminName, 'admin', 'OPERATOR_DPA_UPDATED', `operator:${id}`, `Updated DPA status to ${agreementStatus}.`);
+  return updated;
+}
+
+export function loadRetentionEntries(): RetentionRow[] {
+  return readList(REG_KEYS.retention, RETENTION_SCHEDULE);
+}
+
+export function addRetentionEntry(
+  row: Omit<RetentionRow, 'id'>,
+  adminId: string,
+  adminName: string
+): RetentionRow[] {
+  const current = loadRetentionEntries();
+  const nextRow: RetentionRow = {
+    ...row,
+    id: `RET-${String(current.length + 1).padStart(2, '0')}`,
+  };
+  const updated = [nextRow, ...current];
+  writeList(REG_KEYS.retention, updated);
+  appendAuditEntry(adminId, adminName, 'admin', 'RETENTION_RULE_ADDED', `retention:${nextRow.id}`, `Added retention rule for ${row.recordType}.`);
+  return updated;
+}
+
+export function loadTransferAssessments(): TransferAssessmentRow[] {
+  return readList(REG_KEYS.transfers, INTERNATIONAL_TRANSFERS);
+}
+
+export function addTransferAssessment(
+  row: Omit<TransferAssessmentRow, 'id'>,
+  adminId: string,
+  adminName: string
+): TransferAssessmentRow[] {
+  const current = loadTransferAssessments();
+  const nextRow: TransferAssessmentRow = {
+    ...row,
+    id: `TIA-${String(current.length + 1).padStart(2, '0')}`,
+  };
+  const updated = [nextRow, ...current];
+  writeList(REG_KEYS.transfers, updated);
+  appendAuditEntry(adminId, adminName, 'admin', 'TRANSFER_TIA_ADDED', `tia:${nextRow.id}`, `Added cross-border transfer assessment for ${row.recipient}.`);
+  return updated;
+}
+
+export function updateTransferRisk(
+  id: string,
+  riskRating: TransferAssessmentRow['riskRating'],
+  reviewStatus: string,
+  adminId: string,
+  adminName: string
+): TransferAssessmentRow[] {
+  const updated = loadTransferAssessments().map((t) =>
+    t.id === id ? { ...t, riskRating, reviewStatus } : t
+  );
+  writeList(REG_KEYS.transfers, updated);
+  appendAuditEntry(adminId, adminName, 'admin', 'TRANSFER_TIA_UPDATED', `tia:${id}`, `Updated transfer risk to ${riskRating} (${reviewStatus}).`);
+  return updated;
+}
+
+export function loadAiModelInventory(): AiModelInventoryRow[] {
+  return readList(REG_KEYS.aiModels, AI_MODEL_INVENTORY);
+}
+
+export function addAiModelEntry(
+  row: Omit<AiModelInventoryRow, 'id'>,
+  adminId: string,
+  adminName: string
+): AiModelInventoryRow[] {
+  const current = loadAiModelInventory();
+  const nextRow: AiModelInventoryRow = {
+    ...row,
+    id: `AIM-${String(current.length + 1).padStart(2, '0')}`,
+  };
+  const updated = [nextRow, ...current];
+  writeList(REG_KEYS.aiModels, updated);
+  appendAuditEntry(adminId, adminName, 'admin', 'AI_MODEL_REGISTERED', `ai:${nextRow.id}`, `Registered AI model ${row.modelName} (${row.riskTier}).`);
+  return updated;
+}
+
+export function markAiModelReviewed(
+  id: string,
+  adminId: string,
+  adminName: string
+): AiModelInventoryRow[] {
+  const today = new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
+  const updated = loadAiModelInventory().map((m) =>
+    m.id === id ? { ...m, biasReviewDate: `Reviewed ${today}` } : m
+  );
+  writeList(REG_KEYS.aiModels, updated);
+  appendAuditEntry(adminId, adminName, 'admin', 'AI_MODEL_REVIEWED', `ai:${id}`, `Completed fairness & oversight review on ${today}.`);
+  return updated;
+}
+
+export function loadComplianceChecklist(): ComplianceChecklistItem[] {
+  return readList(REG_KEYS.checklist, COMPLIANCE_CHECKLIST);
+}
+
+export function updateChecklistStatus(
+  id: string,
+  status: ComplianceChecklistItem['status'],
+  adminId: string,
+  adminName: string
+): ComplianceChecklistItem[] {
+  const updated = loadComplianceChecklist().map((c) =>
+    c.id === id ? { ...c, status } : c
+  );
+  writeList(REG_KEYS.checklist, updated);
+  appendAuditEntry(adminId, adminName, 'admin', 'CHECKLIST_STATUS_UPDATED', `checklist:${id}`, `Updated compliance status to ${status}.`);
+  return updated;
+}
+
+export function addChecklistItem(
+  item: Omit<ComplianceChecklistItem, 'id'>,
+  adminId: string,
+  adminName: string
+): ComplianceChecklistItem[] {
+  const current = loadComplianceChecklist();
+  const nextItem: ComplianceChecklistItem = {
+    ...item,
+    id: `CHK-${String(current.length + 1).padStart(2, '0')}`,
+  };
+  const updated = [nextItem, ...current];
+  writeList(REG_KEYS.checklist, updated);
+  appendAuditEntry(adminId, adminName, 'admin', 'CHECKLIST_ITEM_ADDED', `checklist:${nextItem.id}`, `Added requirement: ${item.requirement}.`);
+  return updated;
+}
 
 export function exportPolicyAsMarkdown(policy: PrivacyPolicyPage): string {
   const lines: string[] = [

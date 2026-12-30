@@ -611,58 +611,29 @@ export const NationalCommandView: React.FC<NationalCommandViewProps> = ({
             <div className="absolute inset-0 opacity-15 bg-[radial-gradient(#00A88F_1px,transparent_1px)] [background-size:20px_20px]" />
 
             {/* African Map Clusters */}
-            <div className="relative z-10 w-full h-full">
-              {/* Cluster 1: Cholera (Zambia/DRC border) */}
-              <div
-                onClick={() => setSelectedCluster(EPIDEMIC_CLUSTERS[0])}
-                className="absolute top-1/2 left-1/2 -translate-x-6 translate-y-8 cursor-pointer group"
-              >
-                <div className="w-8 h-8 rounded-full bg-amber-500 text-black flex items-center justify-center font-bold text-xs shadow-lg shadow-amber-500/50 animate-bounce">
-                  <Activity className="w-4 h-4 text-black" />
+            <div className="relative z-10 w-full h-full flex items-center justify-center">
+              {EPIDEMIC_CLUSTERS.length === 0 ? (
+                <div className="text-center space-y-2 max-w-sm px-4">
+                  <Activity className="w-8 h-8 text-slate-600 mx-auto" />
+                  <h4 className="text-sm font-bold text-slate-200 font-['Manrope']">
+                    No active epidemic clusters reported
+                  </h4>
+                  <p className="text-xs text-slate-400">
+                    Demo outbreak clusters have been removed. Incoming verified field alerts and DHIS2 feeds will appear here.
+                  </p>
                 </div>
-                <div className="hidden group-hover:block absolute bottom-9 left-1/2 -translate-x-1/2 bg-black/95 text-amber-200 border border-amber-500/50 text-[11px] p-2.5 rounded-xl whitespace-nowrap shadow-xl z-20 font-bold">
-                  Cholera Cluster · Northern Province (420 cases, +17%) · Click to Inspect
-                </div>
-              </div>
-
-              {/* Cluster 2: Malaria (Lake Victoria Basin) */}
-              <div
-                onClick={() => setSelectedCluster(EPIDEMIC_CLUSTERS[1])}
-                className="absolute top-1/2 left-2/3 -translate-x-12 translate-y-2 cursor-pointer group"
-              >
-                <div className="w-9 h-9 rounded-full bg-rose-600 text-white flex items-center justify-center font-bold text-xs shadow-lg shadow-rose-600/50 animate-pulse">
-                  <AlertTriangle className="w-4.5 h-4.5 text-white" />
-                </div>
-                <div className="hidden group-hover:block absolute bottom-10 left-1/2 -translate-x-1/2 bg-black/95 text-rose-200 border border-rose-500/50 text-[11px] p-2.5 rounded-xl whitespace-nowrap shadow-xl z-20 font-bold">
-                  Malaria Surge · Lake Victoria Basin (2,840 cases, +12%) · Click to Inspect
-                </div>
-              </div>
-
-              {/* Cluster 3: Respiratory (Sahel/Northern Nigeria) */}
-              <div
-                onClick={() => setSelectedCluster(EPIDEMIC_CLUSTERS[3])}
-                className="absolute top-1/4 left-1/3 cursor-pointer group"
-              >
-                <div className="w-7 h-7 rounded-full bg-blue-500 text-white flex items-center justify-center font-bold text-xs shadow">
-                  <Radio className="w-3.5 h-3.5 text-white" />
-                </div>
-                <div className="hidden group-hover:block absolute bottom-8 left-1/2 -translate-x-1/2 bg-black/95 text-blue-200 border border-blue-500/50 text-[11px] p-2.5 rounded-xl whitespace-nowrap shadow-xl z-20 font-bold">
-                  Acute Respiratory · Sahel PM2.5 monitoring · Click to Inspect
-                </div>
-              </div>
-
-              {/* Cluster 4: TB (Southern Corridor) */}
-              <div
-                onClick={() => setSelectedCluster(EPIDEMIC_CLUSTERS[2])}
-                className="absolute bottom-1/4 left-1/2 translate-x-4 cursor-pointer group"
-              >
-                <div className="w-6 h-6 rounded-full bg-emerald-500 text-white flex items-center justify-center font-bold text-xs shadow">
-                  <MapPin className="w-3 h-3 text-white" />
-                </div>
-                <div className="hidden group-hover:block absolute bottom-7 left-1/2 -translate-x-1/2 bg-black/95 text-emerald-200 border border-emerald-500/50 text-[11px] p-2.5 rounded-xl whitespace-nowrap shadow-xl z-20 font-bold">
-                  Tuberculosis · Controlled stable rates (-3.2%) · Click to Inspect
-                </div>
-              </div>
+              ) : (
+                EPIDEMIC_CLUSTERS.map((cluster) => (
+                  <button
+                    type="button"
+                    key={cluster.id}
+                    onClick={() => setSelectedCluster(cluster)}
+                    className="px-3.5 py-2 rounded-xl bg-amber-500/20 text-amber-200 text-xs font-semibold hover:bg-amber-500/30 transition cursor-pointer m-2"
+                  >
+                    {cluster.disease} · {cluster.region} ({cluster.caseCount})
+                  </button>
+                ))
+              )}
             </div>
 
             {/* Selected cluster drawer at bottom of map */}

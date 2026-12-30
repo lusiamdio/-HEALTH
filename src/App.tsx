@@ -132,7 +132,7 @@ export default function App() {
   // User Profile & Accounts State
   const [allUsers, setAllUsers] = useState<UserAccount[]>(() => loadAllUserAccounts());
   const [currentUserId, setCurrentUserIdState] = useState<string>(() => getCurrentUserId());
-  const currentUser: UserAccount =
+  const currentUser: UserAccount | undefined =
     allUsers.find((u) => u.id === currentUserId) || allUsers[0];
 
   // Navigation & Page State (Accessible ONLY after sign in)
@@ -150,10 +150,10 @@ export default function App() {
   });
 
   // Strict RBAC: Only the authenticated Super Admin has full platform access & role management
-  const isSuperAdmin = isSuperAdminRole(currentUser.role);
+  const isSuperAdmin = isSuperAdminRole(currentUser?.role);
   const [adminPreviewRole, setAdminPreviewRole] = useState<UserRole | null>(null);
   const currentRole: UserRole =
-    isSuperAdmin && adminPreviewRole ? adminPreviewRole : currentUser.role;
+    isSuperAdmin && adminPreviewRole ? adminPreviewRole : currentUser?.role || 'patient';
 
   const [selectedCountry, setSelectedCountry] = useState<CountryConfig>(SUPPORTED_COUNTRIES[0]);
   const [selectedLanguage, setSelectedLanguage] = useState<AfricanLanguage>('en');
@@ -408,7 +408,7 @@ export default function App() {
 
     const result = await flushSyncOutbox({
       countryCode: selectedCountry.code,
-      operatorLabel: `${currentUser.fullName} (${currentUser.role})`,
+      operatorLabel: currentUser ? `${currentUser.fullName} (${currentUser.role})` : 'Unauthenticated',
       isOfflineSimulated: connectivityMode === 'offline',
       onProgress: (progress, stageText) => {
         setSyncState({
@@ -454,7 +454,7 @@ export default function App() {
     }
 
     window.setTimeout(() => setSyncToastMessage(null), 4200);
-  }, [connectivityMode, currentUser.fullName, currentUser.role, selectedCountry.code, syncState.isSyncing]);
+  }, [connectivityMode, currentUser?.fullName, currentUser?.role, selectedCountry.code, syncState.isSyncing]);
 
   // Keep offline outbox counter synchronized across tabs & listen to browser online/offline events
   useEffect(() => {
@@ -499,13 +499,13 @@ export default function App() {
   // ==========================================
   // 1. GATEWAY: Sign In to Clinical Terminal MUST appear first as a webpage
   // ==========================================
-  if (!isAuthenticated) {
+  if (!isAuthenticated || !currentUser) {
     return (
       <ClinicalTerminalView
         allUsers={allUsers}
         onLoginSuccess={handleLoginSuccess}
         onRegisterUser={handleRegisterUser}
-        initialMode="login"
+        initialMode={allUsers.length === 0 ? 'register' : 'login'}
       />
     );
   }

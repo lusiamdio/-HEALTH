@@ -37,159 +37,32 @@ interface MedicationSeasonalDemandForecastProps {
 }
 
 // 18-month data series: 12 months historical (Oct 2025 – Sep 2026) + 6 months future AI forecast (Oct 2026 – Mar 2027)
-const COARTEM_SEASONAL_PROFILE: SeasonalMedicineProfile = {
-  id: 'med-coartem',
-  name: 'Artemether + Lumefantrine 20/120mg (Coartem)',
-  category: 'Antimalarial (ACT 1st-Line)',
-  unit: 'treatment courses',
-  currentStock: 14200,
-  monthlyBurnAvg: 9850,
-  leadTimeWeeks: 6,
-  safetyBufferUnits: 11000,
-  seasonalPeakDescription: 'Bimodal transmission peaks following Long Rains (Apr–Jun) and Short Rains (Nov–Dec)',
-  primaryRiskDisease: 'Plasmodium falciparum Malaria',
-  dataPoints: [
-    { month: 'Oct 25', displayMonth: 'Oct 2025', actualUsage: 8100, forecastDemand: 8000, safetyBuffer: 11000, upperBand: 9200, lowerBand: 7000, rainfallMm: 85, diseaseIndex: 45, isProjected: false, seasonalPattern: 'Short Rains Onset' },
-    { month: 'Nov 25', displayMonth: 'Nov 2025', actualUsage: 12400, forecastDemand: 12100, safetyBuffer: 11000, upperBand: 13900, lowerBand: 10500, rainfallMm: 165, diseaseIndex: 78, isProjected: false, seasonalPattern: 'Short Rains Malaria Peak' },
-    { month: 'Dec 25', displayMonth: 'Dec 2025', actualUsage: 13900, forecastDemand: 13500, safetyBuffer: 11000, upperBand: 15400, lowerBand: 11800, rainfallMm: 140, diseaseIndex: 84, isProjected: false, seasonalPattern: 'Post-Rain Vector Breeding' },
-    { month: 'Jan 26', displayMonth: 'Jan 2026', actualUsage: 8900, forecastDemand: 8700, safetyBuffer: 11000, upperBand: 10100, lowerBand: 7500, rainfallMm: 45, diseaseIndex: 52, isProjected: false, seasonalPattern: 'Dry Season Trough' },
-    { month: 'Feb 26', displayMonth: 'Feb 2026', actualUsage: 6400, forecastDemand: 6300, safetyBuffer: 11000, upperBand: 7400, lowerBand: 5300, rainfallMm: 30, diseaseIndex: 38, isProjected: false, seasonalPattern: 'Low Vector Activity' },
-    { month: 'Mar 26', displayMonth: 'Mar 2026', actualUsage: 7800, forecastDemand: 7600, safetyBuffer: 11000, upperBand: 8800, lowerBand: 6500, rainfallMm: 75, diseaseIndex: 44, isProjected: false, seasonalPattern: 'Early Showers' },
-    { month: 'Apr 26', displayMonth: 'Apr 2026', actualUsage: 14800, forecastDemand: 14200, safetyBuffer: 11000, upperBand: 16500, lowerBand: 12400, rainfallMm: 210, diseaseIndex: 88, isProjected: false, seasonalPattern: 'Long Rains High Transmission' },
-    { month: 'May 26', displayMonth: 'May 2026', actualUsage: 17200, forecastDemand: 16800, safetyBuffer: 11000, upperBand: 19100, lowerBand: 14700, rainfallMm: 245, diseaseIndex: 96, isProjected: false, seasonalPattern: 'Peak Annual Surge' },
-    { month: 'Jun 26', displayMonth: 'Jun 2026', actualUsage: 15400, forecastDemand: 15000, safetyBuffer: 11000, upperBand: 17200, lowerBand: 13100, rainfallMm: 130, diseaseIndex: 91, isProjected: false, seasonalPattern: 'Lagging Transmission' },
-    { month: 'Jul 26', displayMonth: 'Jul 2026', actualUsage: 9900, forecastDemand: 9800, safetyBuffer: 11000, upperBand: 11200, lowerBand: 8400, rainfallMm: 50, diseaseIndex: 60, isProjected: false, seasonalPattern: 'Cool Dry Phase' },
-    { month: 'Aug 26', displayMonth: 'Aug 2026', actualUsage: 7200, forecastDemand: 7100, safetyBuffer: 11000, upperBand: 8200, lowerBand: 6100, rainfallMm: 40, diseaseIndex: 42, isProjected: false, seasonalPattern: 'Inter-Seasonal Low' },
-    { month: 'Sep 26', displayMonth: 'Sep 2026 (Current)', actualUsage: 7900, forecastDemand: 7800, safetyBuffer: 11000, upperBand: 9000, lowerBand: 6700, rainfallMm: 55, diseaseIndex: 46, isProjected: false, seasonalPattern: 'Pre-Rain Baseline' },
-    // Predictive AI Forecast Months
-    { month: 'Oct 26', displayMonth: 'Oct 2026 (Forecast)', actualUsage: null, forecastDemand: 10400, safetyBuffer: 11000, upperBand: 12100, lowerBand: 8900, rainfallMm: 110, diseaseIndex: 65, isProjected: true, seasonalPattern: 'Short Rains Onset' },
-    { month: 'Nov 26', displayMonth: 'Nov 2026 (Forecast)', actualUsage: null, forecastDemand: 14800, safetyBuffer: 11000, upperBand: 17200, lowerBand: 12600, rainfallMm: 190, diseaseIndex: 89, isProjected: true, seasonalPattern: 'Major Short Rains Wave' },
-    { month: 'Dec 26', displayMonth: 'Dec 2026 (Forecast)', actualUsage: null, forecastDemand: 16100, safetyBuffer: 11000, upperBand: 18800, lowerBand: 13600, rainfallMm: 175, diseaseIndex: 94, isProjected: true, seasonalPattern: 'Peak Short Rains Wave' },
-    { month: 'Jan 27', displayMonth: 'Jan 2027 (Forecast)', actualUsage: null, forecastDemand: 9500, safetyBuffer: 11000, upperBand: 11100, lowerBand: 8100, rainfallMm: 50, diseaseIndex: 56, isProjected: true, seasonalPattern: 'Subsiding Larval Habitats' },
-    { month: 'Feb 27', displayMonth: 'Feb 2027 (Forecast)', actualUsage: null, forecastDemand: 7000, safetyBuffer: 11000, upperBand: 8200, lowerBand: 5900, rainfallMm: 35, diseaseIndex: 40, isProjected: true, seasonalPattern: 'Dry Season Dip' },
-    { month: 'Mar 27', displayMonth: 'Mar 2027 (Forecast)', actualUsage: null, forecastDemand: 9100, safetyBuffer: 11000, upperBand: 10700, lowerBand: 7700, rainfallMm: 85, diseaseIndex: 54, isProjected: true, seasonalPattern: 'Pre-Monsoon Build' },
-  ],
-};
-
-const AMOXICILLIN_SEASONAL_PROFILE: SeasonalMedicineProfile = {
-  id: 'med-amox',
-  name: 'Amoxicillin Trihydrate 500mg (Pediatric/Adult)',
-  category: 'Antibiotic (Respiratory & Sepsis)',
-  unit: '100-tablet packs',
-  currentStock: 9400,
-  monthlyBurnAvg: 7200,
-  leadTimeWeeks: 5,
-  safetyBufferUnits: 8000,
-  seasonalPeakDescription: 'Winter chill & dry dust storm surges (Jun–Aug and Jan–Feb) with acute respiratory infections',
-  primaryRiskDisease: 'Pediatric Pneumonia & Severe ARI',
-  dataPoints: [
-    { month: 'Oct 25', displayMonth: 'Oct 2025', actualUsage: 6200, forecastDemand: 6100, safetyBuffer: 8000, upperBand: 7000, lowerBand: 5300, rainfallMm: 85, diseaseIndex: 40, isProjected: false, seasonalPattern: 'Moderate Transmission' },
-    { month: 'Nov 25', displayMonth: 'Nov 2025', actualUsage: 6800, forecastDemand: 6700, safetyBuffer: 8000, upperBand: 7700, lowerBand: 5800, rainfallMm: 165, diseaseIndex: 48, isProjected: false, seasonalPattern: 'Humidity Wave' },
-    { month: 'Dec 25', displayMonth: 'Dec 2025', actualUsage: 7100, forecastDemand: 7000, safetyBuffer: 8000, upperBand: 8100, lowerBand: 6100, rainfallMm: 140, diseaseIndex: 51, isProjected: false, seasonalPattern: 'End-of-Year Baseline' },
-    { month: 'Jan 26', displayMonth: 'Jan 2026', actualUsage: 9400, forecastDemand: 9200, safetyBuffer: 8000, upperBand: 10600, lowerBand: 8000, rainfallMm: 45, diseaseIndex: 72, isProjected: false, seasonalPattern: 'Harmattan Dust & Cold Morning Surge' },
-    { month: 'Feb 26', displayMonth: 'Feb 2026', actualUsage: 9900, forecastDemand: 9600, safetyBuffer: 8000, upperBand: 11100, lowerBand: 8300, rainfallMm: 30, diseaseIndex: 79, isProjected: false, seasonalPattern: 'Dry Dust ARI Peak' },
-    { month: 'Mar 26', displayMonth: 'Mar 2026', actualUsage: 7300, forecastDemand: 7200, safetyBuffer: 8000, upperBand: 8200, lowerBand: 6300, rainfallMm: 75, diseaseIndex: 53, isProjected: false, seasonalPattern: 'Warm Transition' },
-    { month: 'Apr 26', displayMonth: 'Apr 2026', actualUsage: 6400, forecastDemand: 6300, safetyBuffer: 8000, upperBand: 7200, lowerBand: 5500, rainfallMm: 210, diseaseIndex: 46, isProjected: false, seasonalPattern: 'Rain Baseline' },
-    { month: 'May 26', displayMonth: 'May 2026', actualUsage: 6900, forecastDemand: 6800, safetyBuffer: 8000, upperBand: 7800, lowerBand: 5900, rainfallMm: 245, diseaseIndex: 50, isProjected: false, seasonalPattern: 'Rain Transition' },
-    { month: 'Jun 26', displayMonth: 'Jun 2026', actualUsage: 9800, forecastDemand: 9500, safetyBuffer: 8000, upperBand: 11000, lowerBand: 8200, rainfallMm: 130, diseaseIndex: 77, isProjected: false, seasonalPattern: 'Cold Highland Months Onset' },
-    { month: 'Jul 26', displayMonth: 'Jul 2026', actualUsage: 11800, forecastDemand: 11400, safetyBuffer: 8000, upperBand: 13200, lowerBand: 9800, rainfallMm: 50, diseaseIndex: 92, isProjected: false, seasonalPattern: 'Winter Paediatric Pneumonia Peak' },
-    { month: 'Aug 26', displayMonth: 'Aug 2026', actualUsage: 11200, forecastDemand: 10900, safetyBuffer: 8000, upperBand: 12500, lowerBand: 9400, rainfallMm: 40, diseaseIndex: 86, isProjected: false, seasonalPattern: 'Winter Paediatric Wave' },
-    { month: 'Sep 26', displayMonth: 'Sep 2026 (Current)', actualUsage: 7400, forecastDemand: 7300, safetyBuffer: 8000, upperBand: 8300, lowerBand: 6300, rainfallMm: 55, diseaseIndex: 54, isProjected: false, seasonalPattern: 'Spring Thaw Baseline' },
-    // Forecast
-    { month: 'Oct 26', displayMonth: 'Oct 2026 (Forecast)', actualUsage: null, forecastDemand: 6500, safetyBuffer: 8000, upperBand: 7500, lowerBand: 5600, rainfallMm: 110, diseaseIndex: 44, isProjected: true, seasonalPattern: 'Moderate Demand' },
-    { month: 'Nov 26', displayMonth: 'Nov 2026 (Forecast)', actualUsage: null, forecastDemand: 7100, safetyBuffer: 8000, upperBand: 8200, lowerBand: 6100, rainfallMm: 190, diseaseIndex: 51, isProjected: true, seasonalPattern: 'Rain Influx' },
-    { month: 'Dec 26', displayMonth: 'Dec 2026 (Forecast)', actualUsage: null, forecastDemand: 7600, safetyBuffer: 8000, upperBand: 8800, lowerBand: 6500, rainfallMm: 175, diseaseIndex: 56, isProjected: true, seasonalPattern: 'Holiday Baseline' },
-    { month: 'Jan 27', displayMonth: 'Jan 2027 (Forecast)', actualUsage: null, forecastDemand: 9800, safetyBuffer: 8000, upperBand: 11300, lowerBand: 8400, rainfallMm: 50, diseaseIndex: 76, isProjected: true, seasonalPattern: 'Harmattan Dust Season Begins' },
-    { month: 'Feb 27', displayMonth: 'Feb 2027 (Forecast)', actualUsage: null, forecastDemand: 10400, safetyBuffer: 8000, upperBand: 12000, lowerBand: 8900, rainfallMm: 35, diseaseIndex: 82, isProjected: true, seasonalPattern: 'Dry Dust ARI Surge' },
-    { month: 'Mar 27', displayMonth: 'Mar 2027 (Forecast)', actualUsage: null, forecastDemand: 7600, safetyBuffer: 8000, upperBand: 8800, lowerBand: 6500, rainfallMm: 85, diseaseIndex: 55, isProjected: true, seasonalPattern: 'Pre-Rain Trough' },
-  ],
-};
-
-const ORS_SEASONAL_PROFILE: SeasonalMedicineProfile = {
-  id: 'med-ors',
-  name: 'Oral Rehydration Salts (ORS + Zinc Sulfate co-pack)',
-  category: 'Diarrheal & Cholera Management',
-  unit: 'co-pack sachets',
-  currentStock: 22000,
-  monthlyBurnAvg: 14500,
-  leadTimeWeeks: 4,
-  safetyBufferUnits: 16000,
-  seasonalPeakDescription: 'Massive spikes triggered by seasonal flooding, water catchment overflow & cholera cluster outbreaks',
-  primaryRiskDisease: 'Cholera & Acute Waterborne Gastroenteritis',
-  dataPoints: [
-    { month: 'Oct 25', displayMonth: 'Oct 2025', actualUsage: 11000, forecastDemand: 10800, safetyBuffer: 16000, upperBand: 12500, lowerBand: 9300, rainfallMm: 85, diseaseIndex: 42, isProjected: false, seasonalPattern: 'Dry Baseline' },
-    { month: 'Nov 25', displayMonth: 'Nov 2025', actualUsage: 18500, forecastDemand: 18000, safetyBuffer: 16000, upperBand: 21000, lowerBand: 15500, rainfallMm: 165, diseaseIndex: 81, isProjected: false, seasonalPattern: 'Flash Flood Contamination' },
-    { month: 'Dec 25', displayMonth: 'Dec 2025', actualUsage: 19800, forecastDemand: 19200, safetyBuffer: 16000, upperBand: 22500, lowerBand: 16400, rainfallMm: 140, diseaseIndex: 88, isProjected: false, seasonalPattern: 'Short Rains Diarrhea Wave' },
-    { month: 'Jan 26', displayMonth: 'Jan 2026', actualUsage: 12400, forecastDemand: 12000, safetyBuffer: 16000, upperBand: 14100, lowerBand: 10400, rainfallMm: 45, diseaseIndex: 54, isProjected: false, seasonalPattern: 'Post-Flood Stabilization' },
-    { month: 'Feb 26', displayMonth: 'Feb 2026', actualUsage: 9600, forecastDemand: 9400, safetyBuffer: 16000, upperBand: 10900, lowerBand: 8100, rainfallMm: 30, diseaseIndex: 38, isProjected: false, seasonalPattern: 'Low Incidence' },
-    { month: 'Mar 26', displayMonth: 'Mar 2026', actualUsage: 11200, forecastDemand: 11000, safetyBuffer: 16000, upperBand: 12700, lowerBand: 9500, rainfallMm: 75, diseaseIndex: 46, isProjected: false, seasonalPattern: 'Pre-Rain Baseline' },
-    { month: 'Apr 26', displayMonth: 'Apr 2026', actualUsage: 21400, forecastDemand: 20800, safetyBuffer: 16000, upperBand: 24500, lowerBand: 17900, rainfallMm: 210, diseaseIndex: 94, isProjected: false, seasonalPattern: 'Long Rains Sewer Overflow' },
-    { month: 'May 26', displayMonth: 'May 2026', actualUsage: 24600, forecastDemand: 24000, safetyBuffer: 16000, upperBand: 28000, lowerBand: 20600, rainfallMm: 245, diseaseIndex: 98, isProjected: false, seasonalPattern: 'Peak Annual Waterborne Outbreak' },
-    { month: 'Jun 26', displayMonth: 'Jun 2026', actualUsage: 17800, forecastDemand: 17400, safetyBuffer: 16000, upperBand: 20200, lowerBand: 15000, rainfallMm: 130, diseaseIndex: 78, isProjected: false, seasonalPattern: 'Water Table Subsidence' },
-    { month: 'Jul 26', displayMonth: 'Jul 2026', actualUsage: 10800, forecastDemand: 10500, safetyBuffer: 16000, upperBand: 12300, lowerBand: 9100, rainfallMm: 50, diseaseIndex: 44, isProjected: false, seasonalPattern: 'Dry Season Trough' },
-    { month: 'Aug 26', displayMonth: 'Aug 2026', actualUsage: 9400, forecastDemand: 9200, safetyBuffer: 16000, upperBand: 10700, lowerBand: 7900, rainfallMm: 40, diseaseIndex: 36, isProjected: false, seasonalPattern: 'Minimal Outbreaks' },
-    { month: 'Sep 26', displayMonth: 'Sep 2026 (Current)', actualUsage: 10200, forecastDemand: 10000, safetyBuffer: 16000, upperBand: 11800, lowerBand: 8600, rainfallMm: 55, diseaseIndex: 40, isProjected: false, seasonalPattern: 'Normal Inter-Season' },
-    // Forecast
-    { month: 'Oct 26', displayMonth: 'Oct 2026 (Forecast)', actualUsage: null, forecastDemand: 14200, safetyBuffer: 16000, upperBand: 16500, lowerBand: 12200, rainfallMm: 110, diseaseIndex: 61, isProjected: true, seasonalPattern: 'Short Rains Onset' },
-    { month: 'Nov 26', displayMonth: 'Nov 2026 (Forecast)', actualUsage: null, forecastDemand: 20500, safetyBuffer: 16000, upperBand: 23800, lowerBand: 17500, rainfallMm: 190, diseaseIndex: 88, isProjected: true, seasonalPattern: 'Flooding & Contamination Wave' },
-    { month: 'Dec 26', displayMonth: 'Dec 2026 (Forecast)', actualUsage: null, forecastDemand: 21800, safetyBuffer: 16000, upperBand: 25400, lowerBand: 18600, rainfallMm: 175, diseaseIndex: 92, isProjected: true, seasonalPattern: 'Peak Waterborne Surge' },
-    { month: 'Jan 27', displayMonth: 'Jan 2027 (Forecast)', actualUsage: null, forecastDemand: 13800, safetyBuffer: 16000, upperBand: 16100, lowerBand: 11800, rainfallMm: 50, diseaseIndex: 58, isProjected: true, seasonalPattern: 'Post-Flood Recovery' },
-    { month: 'Feb 27', displayMonth: 'Feb 2027 (Forecast)', actualUsage: null, forecastDemand: 10100, safetyBuffer: 16000, upperBand: 11800, lowerBand: 8600, rainfallMm: 35, diseaseIndex: 41, isProjected: true, seasonalPattern: 'Dry Weather Dip' },
-    { month: 'Mar 27', displayMonth: 'Mar 2027 (Forecast)', actualUsage: null, forecastDemand: 12600, safetyBuffer: 16000, upperBand: 14700, lowerBand: 10800, rainfallMm: 85, diseaseIndex: 52, isProjected: true, seasonalPattern: 'Pre-Monsoon Storage' },
-  ],
-};
-
-const OXYTOCIN_SEASONAL_PROFILE: SeasonalMedicineProfile = {
-  id: 'med-oxytocin',
-  name: 'Oxytocin 10 IU/mL Injection (Cold-Chain)',
-  category: 'Maternal Emergency (PPH Prevention)',
-  unit: 'ampoules',
-  currentStock: 4800,
-  monthlyBurnAvg: 3800,
-  leadTimeWeeks: 4,
-  safetyBufferUnits: 4500,
-  seasonalPeakDescription: 'Moderate delivery peaks in Aug–Oct; constant maternal health baseline across health posts',
-  primaryRiskDisease: 'Post-Partum Hemorrhage (PPH)',
-  dataPoints: [
-    { month: 'Oct 25', displayMonth: 'Oct 2025', actualUsage: 4100, forecastDemand: 4000, safetyBuffer: 4500, upperBand: 4600, lowerBand: 3500, rainfallMm: 85, diseaseIndex: 30, isProjected: false, seasonalPattern: 'Maternal Delivery Wave' },
-    { month: 'Nov 25', displayMonth: 'Nov 2025', actualUsage: 3700, forecastDemand: 3600, safetyBuffer: 4500, upperBand: 4200, lowerBand: 3100, rainfallMm: 165, diseaseIndex: 30, isProjected: false, seasonalPattern: 'Steady Delivery Baseline' },
-    { month: 'Dec 25', displayMonth: 'Dec 2025', actualUsage: 3600, forecastDemand: 3500, safetyBuffer: 4500, upperBand: 4100, lowerBand: 3000, rainfallMm: 140, diseaseIndex: 30, isProjected: false, seasonalPattern: 'Steady Delivery Baseline' },
-    { month: 'Jan 26', displayMonth: 'Jan 2026', actualUsage: 3700, forecastDemand: 3600, safetyBuffer: 4500, upperBand: 4200, lowerBand: 3100, rainfallMm: 45, diseaseIndex: 30, isProjected: false, seasonalPattern: 'Steady Delivery Baseline' },
-    { month: 'Feb 26', displayMonth: 'Feb 2026', actualUsage: 3500, forecastDemand: 3400, safetyBuffer: 4500, upperBand: 4000, lowerBand: 2900, rainfallMm: 30, diseaseIndex: 30, isProjected: false, seasonalPattern: 'Steady Delivery Baseline' },
-    { month: 'Mar 26', displayMonth: 'Mar 2026', actualUsage: 3800, forecastDemand: 3700, safetyBuffer: 4500, upperBand: 4300, lowerBand: 3200, rainfallMm: 75, diseaseIndex: 30, isProjected: false, seasonalPattern: 'Steady Delivery Baseline' },
-    { month: 'Apr 26', displayMonth: 'Apr 2026', actualUsage: 3700, forecastDemand: 3600, safetyBuffer: 4500, upperBand: 4200, lowerBand: 3100, rainfallMm: 210, diseaseIndex: 30, isProjected: false, seasonalPattern: 'Steady Delivery Baseline' },
-    { month: 'May 26', displayMonth: 'May 2026', actualUsage: 3900, forecastDemand: 3800, safetyBuffer: 4500, upperBand: 4400, lowerBand: 3300, rainfallMm: 245, diseaseIndex: 30, isProjected: false, seasonalPattern: 'Steady Delivery Baseline' },
-    { month: 'Jun 26', displayMonth: 'Jun 2026', actualUsage: 3800, forecastDemand: 3700, safetyBuffer: 4500, upperBand: 4300, lowerBand: 3200, rainfallMm: 130, diseaseIndex: 30, isProjected: false, seasonalPattern: 'Steady Delivery Baseline' },
-    { month: 'Jul 26', displayMonth: 'Jul 2026', actualUsage: 4100, forecastDemand: 4000, safetyBuffer: 4500, upperBand: 4600, lowerBand: 3500, rainfallMm: 50, diseaseIndex: 30, isProjected: false, seasonalPattern: 'Birth Rate Uptick' },
-    { month: 'Aug 26', displayMonth: 'Aug 2026', actualUsage: 4400, forecastDemand: 4300, safetyBuffer: 4500, upperBand: 4900, lowerBand: 3800, rainfallMm: 40, diseaseIndex: 30, isProjected: false, seasonalPattern: 'Annual Peak Institutional Deliveries' },
-    { month: 'Sep 26', displayMonth: 'Sep 2026 (Current)', actualUsage: 4200, forecastDemand: 4100, safetyBuffer: 4500, upperBand: 4700, lowerBand: 3600, rainfallMm: 55, diseaseIndex: 30, isProjected: false, seasonalPattern: 'High Antenatal Clinic Footfall' },
-    // Forecast
-    { month: 'Oct 26', displayMonth: 'Oct 2026 (Forecast)', actualUsage: null, forecastDemand: 4200, safetyBuffer: 4500, upperBand: 4800, lowerBand: 3700, rainfallMm: 110, diseaseIndex: 30, isProjected: true, seasonalPattern: 'Post-Harvest Delivery Season' },
-    { month: 'Nov 26', displayMonth: 'Nov 2026 (Forecast)', actualUsage: null, forecastDemand: 3900, safetyBuffer: 4500, upperBand: 4500, lowerBand: 3400, rainfallMm: 190, diseaseIndex: 30, isProjected: true, seasonalPattern: 'Steady Demand' },
-    { month: 'Dec 26', displayMonth: 'Dec 2026 (Forecast)', actualUsage: null, forecastDemand: 3800, safetyBuffer: 4500, upperBand: 4400, lowerBand: 3300, rainfallMm: 175, diseaseIndex: 30, isProjected: true, seasonalPattern: 'Standard Clinic Volume' },
-    { month: 'Jan 27', displayMonth: 'Jan 2027 (Forecast)', actualUsage: null, forecastDemand: 3700, safetyBuffer: 4500, upperBand: 4300, lowerBand: 3200, rainfallMm: 50, diseaseIndex: 30, isProjected: true, seasonalPattern: 'New Year Standard Care' },
-    { month: 'Feb 27', displayMonth: 'Feb 2027 (Forecast)', actualUsage: null, forecastDemand: 3600, safetyBuffer: 4500, upperBand: 4200, lowerBand: 3100, rainfallMm: 35, diseaseIndex: 30, isProjected: true, seasonalPattern: 'Normal Influx' },
-    { month: 'Mar 27', displayMonth: 'Mar 2027 (Forecast)', actualUsage: null, forecastDemand: 3800, safetyBuffer: 4500, upperBand: 4400, lowerBand: 3300, rainfallMm: 85, diseaseIndex: 30, isProjected: true, seasonalPattern: 'Spring Deliveries' },
-  ],
-};
-
-const MEDICINE_PROFILES = [
-  COARTEM_SEASONAL_PROFILE,
-  AMOXICILLIN_SEASONAL_PROFILE,
-  ORS_SEASONAL_PROFILE,
-  OXYTOCIN_SEASONAL_PROFILE,
-];
+const MEDICINE_PROFILES: SeasonalMedicineProfile[] = [];
 
 export const MedicationSeasonalDemandForecast: React.FC<MedicationSeasonalDemandForecastProps> = ({
   selectedCountry,
 }) => {
-  const [selectedMedId, setSelectedMedId] = useState<string>('med-coartem');
+  const [selectedMedId, setSelectedMedId] = useState<string>('');
   const [scenarioMode, setScenarioMode] = useState<'normal' | 'elnino' | 'epidemic'>('normal');
   const [showConfidenceBand, setShowConfidenceBand] = useState<boolean>(true);
   const [showRainfallOverlay, setShowRainfallOverlay] = useState<boolean>(true);
   const [orderDraftedNotice, setOrderDraftedNotice] = useState<boolean>(false);
 
   const activeProfile = MEDICINE_PROFILES.find((p) => p.id === selectedMedId) || MEDICINE_PROFILES[0];
+
+  if (!activeProfile) {
+    return (
+      <div className="bg-white rounded-2xl p-10 text-center space-y-2 shadow-2xs">
+        <Package className="w-8 h-8 text-slate-300 mx-auto" />
+        <h3 className="text-sm font-bold text-slate-900 font-['Manrope']">
+          No medication forecast data loaded
+        </h3>
+        <p className="text-xs text-slate-500 max-w-md mx-auto">
+          Demo seasonal profiles have been removed for {selectedCountry.name}. Connect live pharmacy dispensing telemetry to generate seasonal demand forecasts.
+        </p>
+      </div>
+    );
+  }
 
   // Adjust data points dynamically based on climate scenario simulation
   const computedData = activeProfile.dataPoints.map((point) => {

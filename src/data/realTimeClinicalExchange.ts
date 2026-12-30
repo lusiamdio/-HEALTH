@@ -20,76 +20,7 @@ const STORAGE_KEY_EXCHANGE = 'ihealth_realtime_exchange_v1';
 const LEGACY_STORAGE_KEY = 'call_healthcare_realtime_exchange';
 const CHANNEL_NAME = 'ihealth_clinical_exchange_v1';
 
-const DEFAULT_SHARED_EVENTS: ClinicalSharedEvent[] = [
-  {
-    id: 'evt-rx-901',
-    timestamp: '10 mins ago',
-    senderRole: 'doctor',
-    senderName: 'Dr. Simao Lusimadio',
-    targetRole: 'pharmacist',
-    category: 'prescription',
-    title: 'E-Prescription Dispatched: Amlodipine 5mg + HCTZ 12.5mg',
-    patientId: 'PAT-001',
-    patientName: 'Sarah Mutua',
-    content: '30-day oral hypertensive therapy refill authorized for Nairobi Central Pharmacy dispensing.',
-    priority: 'routine',
-    status: 'dispatched',
-  },
-  {
-    id: 'evt-ref-902',
-    timestamp: '24 mins ago',
-    senderRole: 'chw',
-    senderName: 'Mama Fatuma Odhiambo',
-    targetRole: 'doctor',
-    category: 'referral',
-    title: 'Urgent Household Triage Referral: High Pediatric Fever',
-    patientId: 'PAT-003',
-    patientName: 'Baby Amani (8 mo)',
-    content: 'Axillary temperature 39.4°C with rapid breathing. RDT Malaria negative. GPS coordinates tagged at Kibera Sector 3.',
-    priority: 'stat',
-    status: 'dispatched',
-  },
-  {
-    id: 'evt-lab-903',
-    timestamp: '45 mins ago',
-    senderRole: 'lab',
-    senderName: 'Tariro Moyo (Lab Tech)',
-    targetRole: 'doctor',
-    category: 'lab_result',
-    title: 'STAT Laboratory Release: Comprehensive Metabolic Panel',
-    patientId: 'PAT-001',
-    patientName: 'Sarah Mutua',
-    content: 'eGFR 84 mL/min/1.73m², Creatinine 0.9 mg/dL, Potassium 4.1 mmol/L. Normal findings verified by digital signature.',
-    priority: 'routine',
-    status: 'completed',
-  },
-  {
-    id: 'evt-rad-904',
-    timestamp: '1 hour ago',
-    senderRole: 'doctor',
-    senderName: 'Dr. Amina Bello (Imaging Consultant)',
-    targetRole: 'doctor',
-    category: 'radiology_report',
-    title: 'Diagnostic Imaging Impression: Chest Radiograph CAD4TB',
-    patientId: 'PAT-002',
-    patientName: 'Joseph Kamau',
-    content: 'CAD4TB risk index 18 (Low). No consolidation, infiltrates, or pleural effusion detected. Cardiac silhouette within normal limits.',
-    priority: 'routine',
-    status: 'acknowledged',
-  },
-  {
-    id: 'evt-pharm-905',
-    timestamp: '2 hours ago',
-    senderRole: 'pharmacist',
-    senderName: 'Pharm. David Mwangi',
-    targetRole: 'all',
-    category: 'clinical_alert',
-    title: 'Regional Supply Rebalance: Artemether-Lumefantrine Restocked',
-    content: 'Central cold-chain depot received 4,500 doses of pediatric antimalarial suspensions. Available for immediate cross-dispensary transfer.',
-    priority: 'routine',
-    status: 'acknowledged',
-  },
-];
+const DEFAULT_SHARED_EVENTS: ClinicalSharedEvent[] = [];
 
 let cachedEvents: ClinicalSharedEvent[] | null = null;
 const subscribers: Set<(events: ClinicalSharedEvent[]) => void> = new Set();

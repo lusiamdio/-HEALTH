@@ -24,7 +24,7 @@ interface MedicineSupplyMapProps {
 
 export const MedicineSupplyMap: React.FC<MedicineSupplyMapProps> = ({ onInvestigateHub }) => {
   const [hubs, setHubs] = useState<RegionalSupplyHub[]>(REGIONAL_SUPPLY_HUBS);
-  const [selectedHub, setSelectedHub] = useState<RegionalSupplyHub>(REGIONAL_SUPPLY_HUBS[1]); // Default to Turkana (critical stockout)
+  const [selectedHub, setSelectedHub] = useState<RegionalSupplyHub | null>(REGIONAL_SUPPLY_HUBS[0] || null);
   const [selectedCategory, setSelectedCategory] = useState<string>('All');
   const [criticalOnly, setCriticalOnly] = useState<boolean>(false);
   const [searchTerm, setSearchTerm] = useState<string>('');
@@ -170,6 +170,20 @@ export const MedicineSupplyMap: React.FC<MedicineSupplyMapProps> = ({ onInvestig
         };
     }
   };
+
+  if (!selectedHub || hubs.length === 0) {
+    return (
+      <div className="bg-white rounded-2xl p-10 text-center space-y-2 shadow-2xs">
+        <Package className="w-8 h-8 text-slate-300 mx-auto" />
+        <h3 className="text-sm font-bold text-slate-900 font-['Manrope']">
+          No regional supply hubs loaded
+        </h3>
+        <p className="text-xs text-slate-500 max-w-md mx-auto">
+          Demo regional supply hub records have been removed. Connect live national supply chain feeds to populate hub stock telemetry.
+        </p>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-6">
@@ -462,12 +476,17 @@ export const MedicineSupplyMap: React.FC<MedicineSupplyMapProps> = ({ onInvestig
               <span className="text-slate-300">
                 Selected: <strong className="text-white">{selectedHub.name}</strong>
               </span>
-              <button
-                onClick={() => setSelectedHub(REGIONAL_SUPPLY_HUBS[1])}
-                className="text-[11px] text-teal-400 hover:text-teal-300 font-bold underline"
-              >
-                Focus Critical (Turkana)
-              </button>
+              {hubs.find((h) => h.overallStatus === 'critical-stockout') && (
+                <button
+                  onClick={() => {
+                    const criticalHub = hubs.find((h) => h.overallStatus === 'critical-stockout');
+                    if (criticalHub) setSelectedHub(criticalHub);
+                  }}
+                  className="text-[11px] text-teal-400 hover:text-teal-300 font-bold underline"
+                >
+                  Focus Critical ({hubs.find((h) => h.overallStatus === 'critical-stockout')?.name})
+                </button>
+              )}
             </div>
           </div>
         </div>

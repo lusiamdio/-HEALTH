@@ -34,18 +34,7 @@ export interface WeeklySurveillanceData {
   isProjected?: boolean;
 }
 
-export const SURVEILLANCE_TREND_DATA: WeeklySurveillanceData[] = [
-  { week: 'W28', label: 'Week 28 (Jul 14)', malaria: 420, cholera: 45, measles: 18, respiratory: 180, totalRural: 663 },
-  { week: 'W29', label: 'Week 29 (Jul 21)', malaria: 460, cholera: 52, measles: 22, respiratory: 195, totalRural: 729 },
-  { week: 'W30', label: 'Week 30 (Jul 28)', malaria: 510, cholera: 85, measles: 31, respiratory: 210, totalRural: 836 },
-  { week: 'W31', label: 'Week 31 (Aug 04)', malaria: 580, cholera: 140, measles: 40, respiratory: 230, totalRural: 990 },
-  { week: 'W32', label: 'Week 32 (Aug 11)', malaria: 690, cholera: 210, measles: 55, respiratory: 245, totalRural: 1200 },
-  { week: 'W33', label: 'Week 33 (Aug 18)', malaria: 820, cholera: 175, measles: 48, respiratory: 260, totalRural: 1303 },
-  { week: 'W34', label: 'Week 34 (Aug 25)', malaria: 910, cholera: 130, measles: 38, respiratory: 280, totalRural: 1358 },
-  { week: 'W35', label: 'Week 35 (Sep 01)', malaria: 980, cholera: 95, measles: 29, respiratory: 295, totalRural: 1399 },
-  { week: 'W36', label: 'Week 36 (Current)', malaria: 1040, cholera: 78, measles: 24, respiratory: 310, totalRural: 1452 },
-  { week: 'W37', label: 'Week 37 (AI Forecast)', malaria: 1110, cholera: 65, measles: 20, respiratory: 325, totalRural: 1520, isProjected: true },
-];
+export const SURVEILLANCE_TREND_DATA: WeeklySurveillanceData[] = [];
 
 export const MOCK_WEEKLY_SURVEILLANCE_TREND = SURVEILLANCE_TREND_DATA;
 
@@ -55,6 +44,20 @@ export const RuralDiseaseTrendChart: React.FC = () => {
   const [activeDistrictFilter, setActiveDistrictFilter] = useState<string>('all');
 
   const ALERT_THRESHOLD = 850;
+
+  if (SURVEILLANCE_TREND_DATA.length === 0) {
+    return (
+      <div className="bg-white rounded-2xl p-8 text-center space-y-2 shadow-2xs">
+        <TrendingUp className="w-7 h-7 text-slate-300 mx-auto" />
+        <h3 className="text-sm font-bold text-slate-900 font-['Manrope']">
+          No surveillance trend data loaded
+        </h3>
+        <p className="text-xs text-slate-500 max-w-sm mx-auto">
+          Demo weekly outbreak series have been removed. Connect DHIS2 or field reporting feeds to display trends.
+        </p>
+      </div>
+    );
+  }
 
   return (
     <div className="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 shadow-2xs space-y-5">

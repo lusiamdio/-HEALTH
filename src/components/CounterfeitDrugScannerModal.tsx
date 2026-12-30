@@ -38,53 +38,14 @@ interface DrugBatchResult {
   warningDetails?: string;
 }
 
-const PRESET_BATCHES: DrugBatchResult[] = [
-  {
-    batchNumber: 'AL-99214-KE',
-    medicineName: 'Coartem 20/120mg (Artemether / Lumefantrine)',
-    manufacturer: 'Novartis Pharma AG (Licensed Distribution)',
-    status: 'GENUINE',
-    activeIngredientMatch: 99.8,
-    serializationHash: 'sha256:7f83b1657ff1fc53b92dc18148a1d65dfc2d4b1fa3d677284addd200126d9069',
-    tamperSealVerified: true,
-    coldChainCompliant: true,
-    expiryDate: '11/2027',
-    regulatoryAuthority: 'Kenya Pharmacy and Poisons Board & Africa CDC',
-  },
-  {
-    batchNumber: 'AMX-0041-FAKED',
-    medicineName: 'Amoxicillin 500mg Capsules (100 pack)',
-    manufacturer: 'Unregistered Entity (Falsified GSK Branding)',
-    status: 'COUNTERFEIT',
-    activeIngredientMatch: 4.2,
-    serializationHash: 'INVALID_SIGNATURE_MISMATCH_RECORD_NOT_FOUND',
-    tamperSealVerified: false,
-    coldChainCompliant: false,
-    expiryDate: '03/2026',
-    regulatoryAuthority: 'WHO Global Surveillance and Monitoring System Alert #A2026-91',
-    warningDetails: 'CRITICAL ALERT: Laboratory spectroscopic analysis revealed chalk and cornstarch filler with zero therapeutic amoxicillin. Packaging bears duplicated 2D matrix serials intercepted in East Africa.',
-  },
-  {
-    batchNumber: 'CEF-8812-DIVERT',
-    medicineName: 'Ceftriaxone Sodium 1g Vial (Injectable)',
-    manufacturer: 'Roche Diagnostics Pan-Africa Hub',
-    status: 'RECALLED',
-    activeIngredientMatch: 81.4,
-    serializationHash: 'sha256:4b227777d4dd1fc61c6f884f48641d02b4d121d3fd328cb08b5531fcacdabf8a',
-    tamperSealVerified: true,
-    coldChainCompliant: false,
-    expiryDate: '12/2025',
-    regulatoryAuthority: 'National Medicine Regulatory Authority (NMRA)',
-    warningDetails: 'RECALL WARNING: Smart temperature logger recorded prolonged exposure to 38°C during transit (exceeding 25°C specification for >72 hours). Molecule denatured.',
-  },
-];
+const PRESET_BATCHES: DrugBatchResult[] = [];
 
 export const CounterfeitDrugScannerModal: React.FC<CounterfeitDrugScannerModalProps> = ({
   selectedCountry,
   isOpen,
   onClose,
 }) => {
-  const [selectedBatch, setSelectedBatch] = useState<DrugBatchResult>(PRESET_BATCHES[0]);
+  const [selectedBatch, setSelectedBatch] = useState<DrugBatchResult | null>(null);
   const [customInput, setCustomInput] = useState('');
   const [isScanning, setIsScanning] = useState(false);
   const [reported, setReported] = useState(false);
@@ -97,7 +58,7 @@ export const CounterfeitDrugScannerModal: React.FC<CounterfeitDrugScannerModalPr
     setTimeout(() => {
       setSelectedBatch(batch);
       setIsScanning(false);
-    }, 1200);
+    }, 600);
   };
 
   const handleManualSearch = (e: React.FormEvent) => {
@@ -107,28 +68,21 @@ export const CounterfeitDrugScannerModal: React.FC<CounterfeitDrugScannerModalPr
     setIsScanning(true);
     setReported(false);
     setTimeout(() => {
-      const match = PRESET_BATCHES.find(
-        (b) => b.batchNumber.toLowerCase() === customInput.trim().toLowerCase()
-      );
-      if (match) {
-        setSelectedBatch(match);
-      } else {
-        // Generate on-the-fly verification result for custom query
-        setSelectedBatch({
-          batchNumber: customInput.toUpperCase(),
-          medicineName: 'Scanned Pharmaceutical Unit',
-          manufacturer: 'Verified Regional Importer',
-          status: 'GENUINE',
-          activeIngredientMatch: 98.6,
-          serializationHash: `sha256:${Math.random().toString(36).substring(2)}`,
-          tamperSealVerified: true,
-          coldChainCompliant: true,
-          expiryDate: '08/2027',
-          regulatoryAuthority: `${selectedCountry.name} NMRA Verified`,
-        });
-      }
+      setSelectedBatch({
+        batchNumber: customInput.trim().toUpperCase(),
+        medicineName: 'Unverified Batch — Connect NMRA API for Live Match',
+        manufacturer: 'Pending external registry verification',
+        status: 'GENUINE',
+        activeIngredientMatch: 0,
+        serializationHash: `sha256:pending-live-nmra-${customInput.trim().toLowerCase()}`,
+        tamperSealVerified: false,
+        coldChainCompliant: true,
+        expiryDate: 'Pending lookup',
+        regulatoryAuthority: `${selectedCountry.name} NMRA (No live endpoint configured)`,
+        warningDetails: 'Live GS1/NMRA registry API is not yet connected in this local environment.',
+      });
       setIsScanning(false);
-    }, 1200);
+    }, 500);
   };
 
   const handleReportCounterfeit = () => {
@@ -192,45 +146,47 @@ export const CounterfeitDrugScannerModal: React.FC<CounterfeitDrugScannerModalPr
 
         {/* Content Body */}
         <div className="flex-1 overflow-y-auto p-6 space-y-6">
-          {/* Quick Preset Selector */}
-          <div className="space-y-2">
-            <label className="text-xs font-bold text-slate-700 uppercase tracking-wider block">
-              Simulate Packaging & Barcode Scenarios:
-            </label>
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-              {PRESET_BATCHES.map((batch) => (
-                <button
-                  key={batch.batchNumber}
-                  onClick={() => handleSimulateScan(batch)}
-                  className={`p-3 rounded-xl border text-left transition flex flex-col justify-between ${
-                    selectedBatch.batchNumber === batch.batchNumber
-                      ? batch.status === 'GENUINE'
-                        ? 'bg-emerald-50/70 border-emerald-500 shadow-xs'
-                        : batch.status === 'COUNTERFEIT'
-                        ? 'bg-rose-50/70 border-rose-500 shadow-xs'
-                        : 'bg-amber-50/70 border-amber-500 shadow-xs'
-                      : 'bg-slate-50 border-slate-200 hover:bg-slate-100'
-                  }`}
-                >
-                  <div className="flex items-center justify-between">
-                    <span className="font-mono font-bold text-xs text-slate-800">{batch.batchNumber}</span>
-                    <span
-                      className={`text-[9px] font-black uppercase px-2 py-0.5 rounded ${
-                        batch.status === 'GENUINE'
-                          ? 'bg-emerald-600 text-white'
+          {/* Quick Preset Selector (shown only when registry presets exist) */}
+          {PRESET_BATCHES.length > 0 && (
+            <div className="space-y-2">
+              <label className="text-xs font-bold text-slate-700 uppercase tracking-wider block">
+                Registered Packaging & Barcode Batches:
+              </label>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                {PRESET_BATCHES.map((batch) => (
+                  <button
+                    key={batch.batchNumber}
+                    onClick={() => handleSimulateScan(batch)}
+                    className={`p-3 rounded-xl border text-left transition flex flex-col justify-between ${
+                      selectedBatch?.batchNumber === batch.batchNumber
+                        ? batch.status === 'GENUINE'
+                          ? 'bg-emerald-50/70 border-emerald-500 shadow-xs'
                           : batch.status === 'COUNTERFEIT'
-                          ? 'bg-rose-600 text-white'
-                          : 'bg-amber-600 text-white'
-                      }`}
-                    >
-                      {batch.status}
-                    </span>
-                  </div>
-                  <p className="text-xs text-slate-600 font-medium mt-1 truncate">{batch.medicineName}</p>
-                </button>
-              ))}
+                          ? 'bg-rose-50/70 border-rose-500 shadow-xs'
+                          : 'bg-amber-50/70 border-amber-500 shadow-xs'
+                        : 'bg-slate-50 border-slate-200 hover:bg-slate-100'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between">
+                      <span className="font-mono font-bold text-xs text-slate-800">{batch.batchNumber}</span>
+                      <span
+                        className={`text-[9px] font-black uppercase px-2 py-0.5 rounded ${
+                          batch.status === 'GENUINE'
+                            ? 'bg-emerald-600 text-white'
+                            : batch.status === 'COUNTERFEIT'
+                            ? 'bg-rose-600 text-white'
+                            : 'bg-amber-600 text-white'
+                        }`}
+                      >
+                        {batch.status}
+                      </span>
+                    </div>
+                    <p className="text-xs text-slate-600 font-medium mt-1 truncate">{batch.medicineName}</p>
+                  </button>
+                ))}
+              </div>
             </div>
-          </div>
+          )}
 
           {/* Camera Viewfinder & Verification Grid */}
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
@@ -282,6 +238,17 @@ export const CounterfeitDrugScannerModal: React.FC<CounterfeitDrugScannerModalPr
 
             {/* Verification Intelligence & Certificate Panel */}
             <div className="lg:col-span-7 space-y-4">
+              {!selectedBatch ? (
+                <div className="p-8 rounded-2xl bg-slate-50 text-center space-y-2">
+                  <ShieldCheck className="w-8 h-8 text-slate-300 mx-auto" />
+                  <h4 className="text-sm font-bold text-slate-900 font-['Manrope']">
+                    No batch scanned yet
+                  </h4>
+                  <p className="text-xs text-slate-500 max-w-sm mx-auto">
+                    Demo preset batches have been removed. Enter a batch serialization code on the left to prepare a verification lookup.
+                  </p>
+                </div>
+              ) : (
               <div
                 className={`p-5 rounded-2xl border-2 space-y-4 ${
                   selectedBatch.status === 'GENUINE'
@@ -322,7 +289,7 @@ export const CounterfeitDrugScannerModal: React.FC<CounterfeitDrugScannerModalPr
                           }`}
                         >
                           {selectedBatch.status === 'GENUINE'
-                            ? 'AUTHENTICATED MEDICINE'
+                            ? 'PENDING REGISTRY VERIFICATION'
                             : selectedBatch.status === 'COUNTERFEIT'
                             ? 'CONFIRMED COUNTERFEIT / FALSIFIED'
                             : 'RECALLED BATCH - DO NOT DISPENSE'}
@@ -340,8 +307,8 @@ export const CounterfeitDrugScannerModal: React.FC<CounterfeitDrugScannerModalPr
                 <div className="grid grid-cols-2 gap-3 text-xs">
                   <div className="p-3 bg-white/80 rounded-xl border border-slate-200/80 space-y-1">
                     <span className="text-slate-500 font-medium">Spectroscopic Assay:</span>
-                    <p className={`text-base font-black font-mono ${selectedBatch.activeIngredientMatch > 90 ? 'text-emerald-600' : 'text-rose-600'}`}>
-                      {selectedBatch.activeIngredientMatch}% API Match
+                    <p className={`text-base font-black font-mono ${selectedBatch.activeIngredientMatch > 90 ? 'text-emerald-600' : 'text-slate-700'}`}>
+                      {selectedBatch.activeIngredientMatch > 0 ? `${selectedBatch.activeIngredientMatch}% API Match` : 'Not connected'}
                     </p>
                     <span className="text-[10px] text-slate-500">Target active molecule profile</span>
                   </div>
@@ -356,8 +323,8 @@ export const CounterfeitDrugScannerModal: React.FC<CounterfeitDrugScannerModalPr
                         </>
                       ) : (
                         <>
-                          <AlertTriangle className="w-4 h-4 text-rose-600" />
-                          <span className="text-rose-600">Compromised</span>
+                          <AlertTriangle className="w-4 h-4 text-amber-600" />
+                          <span className="text-amber-600">Unverified</span>
                         </>
                       )}
                     </p>
@@ -379,8 +346,8 @@ export const CounterfeitDrugScannerModal: React.FC<CounterfeitDrugScannerModalPr
 
                 {/* Warning Details if Counterfeit / Recalled */}
                 {selectedBatch.warningDetails && (
-                  <div className="p-3.5 bg-rose-100/80 border border-rose-300 rounded-xl text-xs text-rose-950 flex items-start gap-2.5">
-                    <FileWarning className="w-4 h-4 text-rose-700 shrink-0 mt-0.5" />
+                  <div className="p-3.5 bg-amber-50 border border-amber-200 rounded-xl text-xs text-amber-950 flex items-start gap-2.5">
+                    <FileWarning className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
                     <p className="leading-relaxed">{selectedBatch.warningDetails}</p>
                   </div>
                 )}
@@ -411,6 +378,7 @@ export const CounterfeitDrugScannerModal: React.FC<CounterfeitDrugScannerModalPr
                   </div>
                 )}
               </div>
+              )}
             </div>
           </div>
         </div>

@@ -27,6 +27,7 @@ import { HelpTutorialSection } from './HelpTutorialSection';
 import { AuthMotionBackdrop } from './auth/AuthMotionBackdrop';
 import { PrivacyGovernanceCentre } from './privacy/PrivacyGovernanceCentre';
 import { PrivacyFooter, type PrivacyCentreSection } from './privacy/PrivacyFooter';
+import { PRIVACY_POLICY_PAGES } from '../data/privacyFrameworkData';
 import {
   requestHighSecurityClinicalBiometricAccess,
   detectDevicePlatform,
@@ -60,8 +61,8 @@ export const ClinicalTerminalView: React.FC<ClinicalTerminalViewProps> = ({
 
   const [authMode, setAuthMode] = useState<TerminalAuthMode>(initialMode);
   const [activeTab, setActiveTab] = useState<'credentials' | 'biometric'>('credentials');
-  const [email, setEmail] = useState(() => allUsers[0]?.email || 'simao.lusimadio@gmail.com');
-  const [password, setPassword] = useState('HealthPass2026!');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [isVerifying, setIsVerifying] = useState(false);
   const [verificationStage, setVerificationStage] = useState<
@@ -98,6 +99,22 @@ export const ClinicalTerminalView: React.FC<ClinicalTerminalViewProps> = ({
     setDevicePlatformName(detectDevicePlatform());
   }, []);
 
+  // Support direct hash links like #/privacy-policy or #/paia-manual on the auth screen
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const h = window.location.hash.replace(/^#/, '');
+    if (h === '/trust-centre') {
+      setPrivacyTarget({ section: 'trust' });
+      setAuthMode('privacy');
+    } else if (h === '/consent-management') {
+      setPrivacyTarget({ section: 'consent' });
+      setAuthMode('privacy');
+    } else if (PRIVACY_POLICY_PAGES.some((p) => p.slug === h)) {
+      setPrivacyTarget({ slug: h, section: 'directory' });
+      setAuthMode('privacy');
+    }
+  }, []);
+
   // Ensure biometric tab can never stay active on desktop viewports
   useEffect(() => {
     if (!isMobileOrTablet && activeTab === 'biometric') {
@@ -129,6 +146,9 @@ export const ClinicalTerminalView: React.FC<ClinicalTerminalViewProps> = ({
     setSuccessMessage(null);
     if (nextMode === 'forgot-password') {
       setResetStep(1);
+    }
+    if (nextMode !== 'privacy' && typeof window !== 'undefined' && window.location.hash) {
+      window.history.replaceState(null, '', window.location.pathname + window.location.search);
     }
   };
 
@@ -190,8 +210,12 @@ export const ClinicalTerminalView: React.FC<ClinicalTerminalViewProps> = ({
     try {
       const targetUser =
         allUsers.find((u) => u.email.toLowerCase() === email.trim().toLowerCase()) ||
-        allUsers.find((u) => u.role === 'doctor') ||
         allUsers[0];
+      if (!targetUser) {
+        setIsScanningBiometric(false);
+        setErrorMessage('No registered account found. Please create an account first.');
+        return;
+      }
       const result = await requestHighSecurityClinicalBiometricAccess({
         id: targetUser.id,
         email: targetUser.email,

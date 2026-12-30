@@ -87,7 +87,12 @@ export const LoginPanel: React.FC<LoginPanelProps> = ({
       u => u.email.toLowerCase() === email.toLowerCase().trim()
     );
 
-    triggerVerificationFlow(found || allUsers[0]);
+    if (!found) {
+      setErrorMessage('No account found with that email address.');
+      return;
+    }
+
+    triggerVerificationFlow(found);
   };
 
   const handlePinInput = (index: number, val: string) => {
@@ -103,7 +108,14 @@ export const LoginPanel: React.FC<LoginPanelProps> = ({
     }
 
     if (index === 5 && val) {
-      triggerVerificationFlow(allUsers[0]);
+      const found = allUsers.find(
+        u => u.email.toLowerCase() === email.toLowerCase().trim()
+      ) || allUsers[0];
+      if (!found) {
+        setErrorMessage('No registered accounts available.');
+        return;
+      }
+      triggerVerificationFlow(found);
     }
   };
 
@@ -138,7 +150,14 @@ export const LoginPanel: React.FC<LoginPanelProps> = ({
     setErrorMessage(null);
 
     try {
-      const targetUser = allUsers.find(u => u.role === 'doctor') || allUsers[0];
+      const targetUser = allUsers.find(
+        u => u.email.toLowerCase() === email.toLowerCase().trim()
+      ) || allUsers[0];
+      if (!targetUser) {
+        setIsScanningBiometric(false);
+        setErrorMessage('No registered account found.');
+        return;
+      }
       const result = await requestHighSecurityClinicalBiometricAccess({
         id: targetUser.id,
         email: targetUser.email,
@@ -571,7 +590,14 @@ export const LoginPanel: React.FC<LoginPanelProps> = ({
                       if (num === 'C') {
                         setPin(['', '', '', '', '', '']);
                       } else if (num === 'OK') {
-                        triggerVerificationFlow(allUsers[0]);
+                        const found = allUsers.find(
+                          u => u.email.toLowerCase() === email.toLowerCase().trim()
+                        ) || allUsers[0];
+                        if (!found) {
+                          setErrorMessage('No registered accounts available.');
+                        } else {
+                          triggerVerificationFlow(found);
+                        }
                       } else {
                         const firstEmpty = pin.findIndex(d => d === '');
                         if (firstEmpty !== -1) {
