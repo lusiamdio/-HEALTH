@@ -28,6 +28,7 @@ import {
 import { ConsentManagementEngine } from './ConsentManagementEngine';
 import { DataProtectionCommandView } from './DataProtectionCommandView';
 import { PrivacyCentreSection } from './PrivacyFooter';
+import { getSupabaseAccessToken, supabaseRecordPolicyAck } from '../../lib/supabaseApi';
 
 interface PrivacyGovernanceCentreProps {
   initialSlug?: string;
@@ -73,6 +74,7 @@ export const PrivacyGovernanceCentre: React.FC<PrivacyGovernanceCentreProps> = (
   const [searchQuery, setSearchQuery] = useState('');
   const [categoryFilter, setCategoryFilter] = useState<PolicyCategory | 'All'>('All');
   const [copiedLink, setCopiedLink] = useState(false);
+  const [ackedSlugs, setAckedSlugs] = useState<Record<string, boolean>>({});
 
   useEffect(() => {
     if (initialSlug) {
@@ -385,6 +387,26 @@ export const PrivacyGovernanceCentre: React.FC<PrivacyGovernanceCentreProps> = (
                   <Download className="w-3.5 h-3.5" />
                   <span>Download copy</span>
                 </button>
+                {isAuthenticated && (
+                  <button
+                    type="button"
+                    disabled={Boolean(ackedSlugs[activePolicy.slug])}
+                    onClick={() => {
+                      setAckedSlugs((prev) => ({ ...prev, [activePolicy.slug]: true }));
+                      if (getSupabaseAccessToken()) {
+                        void supabaseRecordPolicyAck(activePolicy.slug, activePolicy.version);
+                      }
+                    }}
+                    className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold transition-colors cursor-pointer ${
+                      ackedSlugs[activePolicy.slug]
+                        ? 'bg-[#00A88F]/15 text-[#00A88F] cursor-default'
+                        : 'bg-[#00A88F] hover:bg-[#008f7a] text-white'
+                    }`}
+                  >
+                    <Check className="w-3.5 h-3.5" />
+                    <span>{ackedSlugs[activePolicy.slug] ? 'Acknowledged' : 'Acknowledge'}</span>
+                  </button>
+                )}
               </div>
             </div>
 

@@ -7,10 +7,154 @@ import {
   requireSupabaseAuth,
   requireSupabaseConfigured,
   requireSupabaseRole,
+  supabaseAdminRest,
   supabaseAuthRequest,
   supabaseUserRest,
   SupabaseUserRole,
 } from "./supabaseServer";
+import { attachClinicalSupabaseRoutes } from "./supabaseClinicalRoutes";
+
+const REFRESH_COOKIE_NAME = "ihealth_rt";
+const COMMON_WEAK_PASSWORDS = new Set([
+  "password1234",
+  "123456789012",
+  "qwertyuiop12",
+  "letmein12345",
+  "welcome12345",
+  "healthpass2026!",
+  "changeme1234",
+  "admin1234567",
+  "iloveyou1234",
+  "sunshine1234",
+  "princess1234",
+  "football1234",
+]);
+
+interface LockoutEntry {
+  failures: number;
+  lockedUntil: number;
+}
+const loginLockouts = new Map<string, LockoutEntry>();
+const MAX_LOGIN_FAILURES = 5;
+const LOCKOUT_DURATION_MS = 15 * 60 * 1000;
+
+function checkPasswordStrength(password: string): string | null {
+  if (password.length < 12) {
+    return "Password must be at least 12 characters long.";
+  }
+  if (COMMON_WEAK_PASSWORDS.has(password.toLowerCase())) {
+    return "This password is too common. Choose a stronger, unique passphrase.";
+  }
+  const hasLetter = /[A-Za-z]/.test(password);
+  const hasNumberOrSymbol = /[\d\W_]/.test(password);
+  if (!hasLetter || !hasNumberOrSymbol) {
+    return "Password must combine letters with at least one number or symbol.";
+  }
+  return null;
+}
+
+function getLockoutKey(req: express.Request, email: string): string {
+  const ip = req.ip || req.socket.remoteAddress || "unknown";
+  return `${email.toLowerCase()}:${ip}`;
+}
+
+function isLoginLocked(key: string): number {
+  const entry = loginLockouts.get(key);
+  if (!entry) return 0;
+  const now = Date.now();
+  if (entry.lockedUntil > now) {
+    return Math.ceil((entry.lockedUntil - now) / 1000);
+  }
+  if (entry.lockedUntil > 0 && entry.lockedUntil <= now) {
+    loginLockouts.delete(key);
+  }
+  return 0;
+}
+
+function recordLoginFailure(key: string): void {
+  const entry = loginLockouts.get(key) || { failures: 0, lockedUntil: 0 };
+  entry.failures += 1;
+  if (entry.failures >= MAX_LOGIN_FAILURES) {
+    entry.lockedUntil = Date.now() + LOCKOUT_DURATION_MS;
+  }
+  loginLockouts.set(key, entry);
+  if (loginLockouts.size > 5000) {
+    const now = Date.now();
+    for (const [k, v] of loginLockouts.entries()) {
+      if (v.lockedUntil > 0 && v.lockedUntil <= now) loginLockouts.delete(k);
+    }
+  }
+}
+
+function parseCookieValue(req: express.Request, name: string): string | null {
+  const header = req.headers.cookie;
+  if (!header) return null;
+  for (const part of header.split(";")) {
+    const eq = part.indexOf("=");
+    if (eq === -1) continue;
+    const key = part.slice(0, eq).trim();
+    if (key === name) {
+      return decodeURIComponent(part.slice(eq + 1).trim());
+    }
+  }
+  return null;
+}
+
+function setRefreshCookie(res: express.Response, refreshToken: string | null): void {
+  if (!refreshToken) return;
+  const isProd = process.env.NODE_ENV === "production";
+  const attrs = isProd
+    ? "HttpOnly; Secure; SameSite=None; Partitioned; Path=/api/supabase/auth; Max-Age=604800"
+    : "HttpOnly; SameSite=Lax; Path=/api/supabase/auth; Max-Age=604800";
+  res.setHeader("Set-Cookie", `${REFRESH_COOKIE_NAME}=${encodeURIComponent(refreshToken)}; ${attrs}`);
+}
+
+function clearRefreshCookie(res: express.Response): void {
+  const isProd = process.env.NODE_ENV === "production";
+  const attrs = isProd
+    ? "HttpOnly; Secure; SameSite=None; Partitioned; Path=/api/supabase/auth; Max-Age=0"
+    : "HttpOnly; SameSite=Lax; Path=/api/supabase/auth; Max-Age=0";
+  res.setHeader("Set-Cookie", `${REFRESH_COOKIE_NAME}=; ${attrs}`);
+}
+
+function isSameOriginRequest(req: express.Request): boolean {
+  const origin = req.headers.origin;
+  if (!origin || typeof origin !== "string") return true;
+  const host = (req.headers["x-forwarded-host"] || req.headers.host || "").toString().split(",")[0].trim();
+  if (!host) return false;
+  try {
+    return new URL(origin).host === host;
+  } catch {
+    return false;
+  }
+}
+
+async function logPrivacyEvent(
+  actorId: string | null,
+  actorRole: string | null,
+  eventType: string,
+  resourceType: string,
+  resourceId: string | null,
+  details: Record<string, unknown> = {}
+): Promise<void> {
+  const cfg = getSupabaseConfig();
+  if (!cfg?.serviceRoleKey) return;
+  try {
+    await supabaseAdminRest(cfg, "/privacy_audit_logs", {
+      method: "POST",
+      body: JSON.stringify({
+        actor_id: actorId,
+        actor_role: actorRole,
+        event_type: eventType,
+        resource_type: resourceType,
+        resource_id: resourceId,
+        details,
+      }),
+    });
+  } catch {
+    // Non-blocking audit logging
+  }
+}
 
 const VALID_ROLES = new Set<SupabaseUserRole>([
   "patient",
@@ -168,10 +312,11 @@ export function createSupabaseRouter(authLimiter: express.RequestHandler): expre
     const healthFacility = cleanStr(body.healthFacility, 160);
     const licenseOrId = cleanStr(body.licenseOrId, 80);
 
-    if (!isEmail(email) || password.length < 8 || fullName.length < 2) {
+    const pwdError = checkPasswordStrength(password);
+    if (!isEmail(email) || fullName.length < 2 || pwdError) {
       return res.status(400).json({
         ok: false,
-        error: "Valid email, full name, and a password of at least 8 characters are required.",
+        error: pwdError || "Valid email and full name are required.",
       });
     }
 
@@ -216,13 +361,17 @@ export function createSupabaseRouter(authLimiter: express.RequestHandler): expre
       const profile =
         accessToken && userId ? await fetchUserProfile(config, accessToken, userId) : null;
 
+      if (payload.refresh_token) {
+        setRefreshCookie(res, payload.refresh_token);
+      }
+
       return res.status(201).json({
         ok: true,
         requiresEmailVerification: !payload.user?.email_confirmed_at,
         session: accessToken
           ? {
               accessToken,
-              refreshToken: payload.refresh_token || null,
+              refreshToken: null,
               expiresIn: payload.expires_in || 3600,
             }
           : null,
@@ -247,6 +396,16 @@ export function createSupabaseRouter(authLimiter: express.RequestHandler): expre
       return res.status(400).json({ ok: false, error: "Email and password are required." });
     }
 
+    const lockoutKey = getLockoutKey(req, email);
+    const retryAfter = isLoginLocked(lockoutKey);
+    if (retryAfter > 0) {
+      res.setHeader("Retry-After", String(retryAfter));
+      return res.status(429).json({
+        ok: false,
+        error: `Too many failed sign-in attempts. Please wait ${Math.ceil(retryAfter / 60)} minute(s) and try again.`,
+      });
+    }
+
     try {
       const upstream = await supabaseAuthRequest(config, "/token?grant_type=password", {
         method: "POST",
@@ -263,22 +422,28 @@ export function createSupabaseRouter(authLimiter: express.RequestHandler): expre
       };
 
       if (!upstream.ok || !payload.access_token || !payload.user?.id) {
+        recordLoginFailure(lockoutKey);
         return res.status(401).json({
           ok: false,
           error: payload.error_description || payload.msg || "Invalid email or password.",
         });
       }
 
+      loginLockouts.delete(lockoutKey);
       const profile = await fetchUserProfile(config, payload.access_token, payload.user.id);
       if (!profile || !profile.is_active) {
         return res.status(403).json({ ok: false, error: "Account is inactive or profile missing." });
+      }
+
+      if (payload.refresh_token) {
+        setRefreshCookie(res, payload.refresh_token);
       }
 
       return res.json({
         ok: true,
         session: {
           accessToken: payload.access_token,
-          refreshToken: payload.refresh_token || null,
+          refreshToken: null,
           expiresIn: payload.expires_in || 3600,
         },
         profile,
@@ -288,13 +453,16 @@ export function createSupabaseRouter(authLimiter: express.RequestHandler): expre
     }
   });
 
-  // --- AUTH: Refresh Token ---
+  // --- AUTH: Refresh Token (reads HttpOnly partitioned cookie with Origin check) ---
   router.post("/auth/refresh", authLimiter, requireSupabaseConfigured, async (req, res) => {
+    if (!isSameOriginRequest(req)) {
+      return res.status(403).json({ ok: false, error: "Cross-origin session refresh rejected." });
+    }
     const config = getSupabaseConfig()!;
     const body = req.body && typeof req.body === "object" ? (req.body as Record<string, unknown>) : {};
-    const refreshToken = cleanStr(body.refreshToken, 1024);
+    const refreshToken = parseCookieValue(req, REFRESH_COOKIE_NAME) || cleanStr(body.refreshToken, 1024);
     if (!refreshToken) {
-      return res.status(400).json({ ok: false, error: "Refresh token is required." });
+      return res.status(401).json({ ok: false, error: "No active session to refresh." });
     }
 
     try {
@@ -306,17 +474,26 @@ export function createSupabaseRouter(authLimiter: express.RequestHandler): expre
         access_token?: string;
         refresh_token?: string;
         expires_in?: number;
+        user?: { id?: string };
       };
       if (!upstream.ok || !payload.access_token) {
+        clearRefreshCookie(res);
         return res.status(401).json({ ok: false, error: "Session refresh failed." });
       }
+      if (payload.refresh_token) {
+        setRefreshCookie(res, payload.refresh_token);
+      }
+      const profile = payload.user?.id
+        ? await fetchUserProfile(config, payload.access_token, payload.user.id)
+        : null;
       return res.json({
         ok: true,
         session: {
           accessToken: payload.access_token,
-          refreshToken: payload.refresh_token || null,
+          refreshToken: null,
           expiresIn: payload.expires_in || 3600,
         },
+        profile,
       });
     } catch {
       return res.status(502).json({ ok: false, error: "Unable to refresh session." });
@@ -359,6 +536,7 @@ export function createSupabaseRouter(authLimiter: express.RequestHandler): expre
     } catch {
       // Ignore upstream logout failure; client discards in-memory token
     }
+    clearRefreshCookie(res);
     return res.json({ ok: true });
   });
 
@@ -709,6 +887,155 @@ export function createSupabaseRouter(authLimiter: express.RequestHandler): expre
     }
   });
 
+  // --- DSR SELF-SERVICE PORTABLE DATA EXPORT (POPIA s23 / GDPR Art. 20) ---
+  router.get("/dsr/export", requireSupabaseAuth, async (req: AuthenticatedSupabaseRequest, res) => {
+    const config = getSupabaseConfig()!;
+    const token = req.supabaseToken!;
+    const userId = encodeURIComponent(req.supabaseUserId!);
+
+    const fetchArr = async (path: string) => {
+      try {
+        const r = await supabaseUserRest(config, path, token);
+        if (!r.ok) return [];
+        const data = await r.json().catch(() => []);
+        return Array.isArray(data) ? data : [];
+      } catch {
+        return [];
+      }
+    };
+
+    const [consents, providers, acknowledgements, dsrs, notes, patients] = await Promise.all([
+      fetchArr(`/consent_records?user_id=eq.${userId}&select=*`),
+      fetchArr(`/authorized_providers?patient_user_id=eq.${userId}&select=*`),
+      fetchArr(`/policy_acknowledgements?user_id=eq.${userId}&select=*`),
+      fetchArr(`/data_subject_requests?requester_id=eq.${userId}&select=*`),
+      fetchArr(`/user_notes?user_id=eq.${userId}&select=*`),
+      fetchArr(`/patients?user_id=eq.${userId}&select=*`),
+    ]);
+
+    await logPrivacyEvent(
+      req.supabaseUserId!,
+      req.supabaseProfile!.role,
+      "dsr_self_export_downloaded",
+      "data_subject_export",
+      req.supabaseUserId!,
+      { recordCounts: { consents: consents.length, providers: providers.length, dsrs: dsrs.length, notes: notes.length, patients: patients.length } }
+    );
+
+    res.setHeader("Content-Disposition", `attachment; filename="ihealth-data-export-${new Date().toISOString().slice(0, 10)}.json"`);
+    return res.json({
+      exportedAt: new Date().toISOString(),
+      platform: "!health",
+      profile: req.supabaseProfile,
+      consents,
+      authorizedProviders: providers,
+      policyAcknowledgements: acknowledgements,
+      dataSubjectRequests: dsrs,
+      notes,
+      patientRecords: patients,
+    });
+  });
+
+  // --- ADMIN: EXECUTE DSR ACTION (RESPECTS ACTIVE LEGAL HOLDS IN retention_schedules) ---
+  router.post(
+    "/admin/dsr/:id/execute",
+    requireSupabaseAuth,
+    requireSupabaseRole("admin"),
+    async (req: AuthenticatedSupabaseRequest, res) => {
+      const config = getSupabaseConfig()!;
+      if (!isValidUuid(req.params.id)) {
+        return res.status(400).json({ ok: false, error: "Invalid request ID." });
+      }
+      try {
+        const dsrRes = await supabaseUserRest(
+          config,
+          `/data_subject_requests?id=eq.${encodeURIComponent(req.params.id)}&select=*&limit=1`,
+          req.supabaseToken!
+        );
+        const rows = (await dsrRes.json().catch(() => [])) as Array<{
+          id: string;
+          requester_id: string;
+          request_type: string;
+          status: string;
+        }>;
+        if (!dsrRes.ok || !Array.isArray(rows) || rows.length === 0) {
+          return res.status(404).json({ ok: false, error: "DSR not found." });
+        }
+        const dsr = rows[0];
+        const holdsRes = await supabaseUserRest(
+          config,
+          `/retention_schedules?legal_hold_active=eq.true&select=record_category`,
+          req.supabaseToken!
+        );
+        const activeHolds = holdsRes.ok ? ((await holdsRes.json().catch(() => [])) as Array<{ record_category: string }>) : [];
+        if (dsr.request_type === "deletion" && Array.isArray(activeHolds) && activeHolds.length > 0) {
+          return res.status(409).json({
+            ok: false,
+            error: `Deletion blocked by active legal retention hold on: ${activeHolds.map((h) => h.record_category).join(", ")}.`,
+          });
+        }
+
+        if (dsr.request_type === "consent_withdrawal" && config.serviceRoleKey) {
+          await supabaseAdminRest(
+            config,
+            `/consent_records?user_id=eq.${encodeURIComponent(dsr.requester_id)}&category=neq.essential_service`,
+            { method: "PATCH", body: JSON.stringify({ granted: false }) }
+          );
+        } else if (dsr.request_type === "deletion" && config.serviceRoleKey) {
+          await supabaseAdminRest(
+            config,
+            `/user_notes?user_id=eq.${encodeURIComponent(dsr.requester_id)}`,
+            { method: "DELETE" }
+          );
+          await supabaseAdminRest(
+            config,
+            `/authorized_providers?patient_user_id=eq.${encodeURIComponent(dsr.requester_id)}`,
+            { method: "DELETE" }
+          );
+          await supabaseAdminRest(
+            config,
+            `/profiles?id=eq.${encodeURIComponent(dsr.requester_id)}`,
+            { method: "PATCH", body: JSON.stringify({ is_active: false, bio: null, avatar_url: null }) }
+          );
+        }
+
+        const note =
+          dsr.request_type === "deletion"
+            ? "Account deactivated and non-retained personal artifacts purged; statutory clinical records archived under retention policy."
+            : dsr.request_type === "consent_withdrawal"
+            ? "All non-essential consents withdrawn."
+            : "Request fulfilled and logged.";
+
+        const patchRes = await supabaseUserRest(
+          config,
+          `/data_subject_requests?id=eq.${encodeURIComponent(dsr.id)}`,
+          req.supabaseToken!,
+          {
+            method: "PATCH",
+            headers: { Prefer: "return=representation" },
+            body: JSON.stringify({
+              status: "fulfilled",
+              resolution_notes: note,
+              resolved_at: new Date().toISOString(),
+            }),
+          }
+        );
+        await logPrivacyEvent(
+          req.supabaseUserId!,
+          req.supabaseProfile!.role,
+          "dsr_executed",
+          "data_subject_requests",
+          dsr.id,
+          { requestType: dsr.request_type }
+        );
+        const updated = await patchRes.json().catch(() => null);
+        return res.json({ ok: patchRes.ok, request: Array.isArray(updated) ? updated[0] : updated });
+      } catch {
+        return res.status(502).json({ ok: false, error: "Unable to execute DSR action." });
+      }
+    }
+  );
+
   router.patch(
     "/dsr/:id",
     requireSupabaseAuth,
@@ -863,8 +1190,12 @@ export function createSupabaseRouter(authLimiter: express.RequestHandler): expre
     }
   );
 
-  // --- GOVERNANCE REGISTERS (ALLOWLISTED, SUPER ADMIN WRITES) ---
-  router.get("/governance/:table", requireSupabaseAuth, async (req: AuthenticatedSupabaseRequest, res) => {
+  // --- GOVERNANCE REGISTERS (ALLOWLISTED, SUPER ADMIN ONLY) ---
+  router.get(
+    "/governance/:table",
+    requireSupabaseAuth,
+    requireSupabaseRole("admin"),
+    async (req: AuthenticatedSupabaseRequest, res) => {
     const table = req.params.table;
     if (!Object.prototype.hasOwnProperty.call(GOVERNANCE_TABLE_FIELDS, table)) {
       return res.status(400).json({ ok: false, error: "Unsupported governance register." });
@@ -947,6 +1278,47 @@ export function createSupabaseRouter(authLimiter: express.RequestHandler): expre
       }
     }
   );
+
+  router.patch(
+    "/governance/:table/:id",
+    requireSupabaseAuth,
+    requireSupabaseRole("admin"),
+    async (req: AuthenticatedSupabaseRequest, res) => {
+      const table = req.params.table;
+      const allowedFields = GOVERNANCE_TABLE_FIELDS[table];
+      if (!allowedFields) {
+        return res.status(400).json({ ok: false, error: "Unsupported governance register." });
+      }
+      if (!isValidUuid(req.params.id)) {
+        return res.status(400).json({ ok: false, error: "Invalid entry ID." });
+      }
+      const config = getSupabaseConfig()!;
+      const body = req.body && typeof req.body === "object" ? (req.body as Record<string, unknown>) : {};
+      const payload = pickAllowedFields(body, allowedFields);
+      if (Object.keys(payload).length === 0) {
+        return res.status(400).json({ ok: false, error: "No valid register fields supplied." });
+      }
+      try {
+        const upstream = await supabaseUserRest(
+          config,
+          `/${encodeURIComponent(table)}?id=eq.${encodeURIComponent(req.params.id)}`,
+          req.supabaseToken!,
+          {
+            method: "PATCH",
+            headers: { Prefer: "return=representation" },
+            body: JSON.stringify(payload),
+          }
+        );
+        const data = await upstream.json().catch(() => null);
+        return res.json({ ok: upstream.ok, row: Array.isArray(data) ? data[0] : data });
+      } catch {
+        return res.status(502).json({ ok: false, error: "Database error updating entry." });
+      }
+    }
+  );
+
+  // Attach full clinical, operational, admin profile, batch verification & bootstrap routes
+  attachClinicalSupabaseRoutes(router);
 
   return router;
 }

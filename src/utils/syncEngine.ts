@@ -10,6 +10,16 @@
  */
 
 import { addSyncAuditLog } from '../data/clinicalDataStore';
+import { getSupabaseAccessToken } from '../lib/supabaseApi';
+
+function getAuthHeaders(extra?: Record<string, string>): Record<string, string> {
+  const headers: Record<string, string> = { ...extra };
+  const token = getSupabaseAccessToken();
+  if (token) {
+    headers.Authorization = `Bearer ${token}`;
+  }
+  return headers;
+}
 
 export type SyncEntityType =
   | 'exchange_event'
@@ -264,9 +274,13 @@ export async function flushSyncOutbox(options: {
     // Even if outbox is empty, perform a lightweight pull check when online
     if (!isOfflineSimulated && (typeof navigator === 'undefined' || navigator.onLine)) {
       try {
-        onProgress?.(50, 'Checking server revision for updates...');
-        const pullRes = await fetch(`/api/sync/pull?since=${meta.lastRevision}`);
-        if (pullRes.ok) {
+        const token = getSupabaseAccessToken();
+        if (token) {
+          onProgress?.(50, 'Checking server revision for updates...');
+          const pullRes = await fetch(`/api/sync/pull?since=${meta.lastRevision}`, {
+            headers: getAuthHeaders(),
+          });
+          if (pullRes.ok) {
           const pullData = await pullRes.json();
           const nextMeta: SyncMetadata = {
             ...meta,
@@ -283,6 +297,7 @@ export async function flushSyncOutbox(options: {
             remainingQueue: 0,
             revision: nextMeta.lastRevision,
           };
+          }
         }
       } catch {
         // Silent pull fallback
@@ -325,13 +340,17 @@ export async function flushSyncOutbox(options: {
   try {
     onProgress?.(55, `Uploading ${queue.length} queued ${queue.length === 1 ? 'record' : 'records'}...`);
 
+    const token = getSupabaseAccessToken();
+    if (!token) {
+      throw new Error('Sign in to your account to synchronize queued changes.');
+    }
+
     const response = await fetch('/api/sync/push', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
       body: JSON.stringify({
         clientBatchId: batchId,
         countryCode,
-        operatorRole: operatorLabel,
         records: queue,
       }),
     });
@@ -435,7 +454,9 @@ export interface Dhis2MetadataItem {
 }
 
 export async function fetchDhis2Status(probe = false): Promise<Dhis2StatusResponse> {
-  const res = await fetch(`/api/dhis2/status${probe ? '?probe=true' : ''}`);
+  const res = await fetch(`/api/dhis2/status${probe ? '?probe=true' : ''}`, {
+    headers: getAuthHeaders(),
+  });
   return (await res.json()) as Dhis2StatusResponse;
 }
 
@@ -445,7 +466,9 @@ export async function fetchDhis2Metadata(
 ): Promise<{ ok: boolean; mode: 'live' | 'preview'; items: Dhis2MetadataItem[]; error?: string }> {
   const params = new URLSearchParams({ resource });
   if (search.trim()) params.set('search', search.trim());
-  const res = await fetch(`/api/dhis2/metadata?${params.toString()}`);
+  const res = await fetch(`/api/dhis2/metadata?${params.toString()}`, {
+    headers: getAuthHeaders(),
+  });
   return (await res.json()) as {
     ok: boolean;
     mode: 'live' | 'preview';
@@ -469,7 +492,7 @@ export async function pushDhis2DataValueSet(input: {
 }> {
   const res = await fetch('/api/dhis2/data-value-sets', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
     body: JSON.stringify(input),
   });
   const data = await res.json();
@@ -519,7 +542,7 @@ export async function importDhis2Tracker(input: {
   });
   const res = await fetch(`/api/dhis2/tracker/import?${params.toString()}`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
     body: JSON.stringify({ events: input.events }),
   });
   const data = await res.json();
@@ -558,7 +581,9 @@ export async function fetchDhis2JobReport(jobId: string): Promise<{
   };
   error?: string;
 }> {
-  const res = await fetch(`/api/dhis2/tracker/jobs/${encodeURIComponent(jobId)}`);
+  const res = await fetch(`/api/dhis2/tracker/jobs/${encodeURIComponent(jobId)}`, {
+    headers: getAuthHeaders(),
+  });
   return await res.json();
 }
 

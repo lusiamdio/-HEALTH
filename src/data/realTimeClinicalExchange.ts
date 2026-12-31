@@ -1,5 +1,22 @@
 import { UserRole } from '../types';
 import { enqueueSyncMutation, broadcastCrossTabEvent } from '../utils/syncEngine';
+import {
+  getSupabaseAccessToken,
+  supabaseCreateRecord,
+  supabaseUpdateRecord,
+} from '../lib/supabaseApi';
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function mapPriorityToDb(priority: ClinicalSharedEvent['priority']): 'routine' | 'urgent' | 'critical' {
+  return priority === 'stat' ? 'critical' : priority;
+}
+
+export function mapDbPriorityToUi(priority: string): ClinicalSharedEvent['priority'] {
+  if (priority === 'critical' || priority === 'stat') return 'stat';
+  if (priority === 'urgent') return 'urgent';
+  return 'routine';
+}
 
 export interface ClinicalSharedEvent {
   id: string;
@@ -135,6 +152,39 @@ export function sendSharedEvent(
     actorName: newEvent.senderName,
   });
 
+  // Mirror to Supabase PostgreSQL when a live session token is present
+  if (getSupabaseAccessToken()) {
+    const tempId = newEvent.id;
+    const payload: Record<string, unknown> = {
+      target_role: newEvent.targetRole,
+      category: newEvent.category,
+      title: newEvent.title,
+      content: newEvent.content,
+      priority: mapPriorityToDb(newEvent.priority),
+    };
+    if (newEvent.patientId && UUID_RE.test(newEvent.patientId)) {
+      payload.patient_id = newEvent.patientId;
+    }
+    void supabaseCreateRecord<{ id?: string; created_at?: string }>('clinical_exchange_events', payload).then(
+      (created) => {
+        if (!created?.id) return;
+        const latest = getSharedEvents();
+        const patched = latest.map((evt) =>
+          evt.id === tempId
+            ? {
+                ...evt,
+                id: created.id as string,
+                timestamp: created.created_at
+                  ? new Date(created.created_at).toLocaleString()
+                  : evt.timestamp,
+              }
+            : evt
+        );
+        saveSharedEvents(patched);
+      }
+    );
+  }
+
   return newEvent;
 }
 
@@ -157,6 +207,10 @@ export function acknowledgeSharedEvent(eventId: string): void {
       operation: 'upsert',
       payload: updatedEvent,
     });
+  }
+
+  if (getSupabaseAccessToken() && UUID_RE.test(eventId)) {
+    void supabaseUpdateRecord('clinical_exchange_events', eventId, {});
   }
 }
 

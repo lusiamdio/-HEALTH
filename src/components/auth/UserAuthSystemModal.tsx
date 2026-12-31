@@ -21,7 +21,12 @@ import {
   HelpCircle,
   ExternalLink,
 } from 'lucide-react';
-import { UserAccount, registerUser, verifyEmail, resendVerificationCode, authenticateWithCredentials, requestPasswordReset, resetPassword, loadAllUserAccounts } from '../../data/userProfileStore';
+import { UserAccount } from '../../data/userProfileStore';
+import {
+  supabaseSignUp,
+  supabaseSignIn,
+  supabaseRequestPasswordReset,
+} from '../../lib/supabaseApi';
 import { UserRole, AfricanLanguage } from '../../types';
 import { COUNTRIES_CONFIG, AFRICAN_LANGUAGES } from '../../data/mockData';
 
@@ -98,7 +103,7 @@ export const UserAuthSystemModal: React.FC<UserAuthSystemModalProps> = ({
   // Password strength calculation
   const getPasswordStrength = (pwd: string) => {
     let score = 0;
-    if (pwd.length >= 8) score += 1;
+    if (pwd.length >= 12) score += 1;
     if (/[A-Z]/.test(pwd) && /[a-z]/.test(pwd)) score += 1;
     if (/\d/.test(pwd)) score += 1;
     if (/[^A-Za-z0-9]/.test(pwd)) score += 1;
@@ -107,8 +112,8 @@ export const UserAuthSystemModal: React.FC<UserAuthSystemModalProps> = ({
 
   const passwordScore = getPasswordStrength(password || newPassword);
 
-  // 1. Handle Registration Submit
-  const handleRegister = (e: React.FormEvent) => {
+  // 1. Handle Registration Submit (Supabase backend only)
+  const handleRegister = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMessage(null);
     setSuccessMessage(null);
@@ -118,134 +123,82 @@ export const UserAuthSystemModal: React.FC<UserAuthSystemModalProps> = ({
       return;
     }
 
-    if (passwordScore < 2) {
-      setErrorMessage('Please create a stronger password (minimum 8 characters with letters and numbers).');
+    if (password.length < 12 || passwordScore < 2) {
+      setErrorMessage('Please create a stronger password (minimum 12 characters with letters and numbers).');
       return;
     }
 
     setIsLoading(true);
-
     const countryObj = COUNTRIES_CONFIG.find((c) => c.code === countryCode) || COUNTRIES_CONFIG[0];
-
-    const result = registerUser({
+    const result = await supabaseSignUp({
       fullName,
       email,
       password,
-      role: selectedRole,
+      requestedRole: selectedRole,
       countryCode,
       countryName: countryObj.name,
       healthFacility: facility,
-      nationalHealthIdOrLicense: licenseNumber,
-      language,
+      licenseOrId: licenseNumber || undefined,
     });
-
     setIsLoading(false);
 
-    if (result.success && result.verificationCode) {
-      setSimulatedEmail({
-        type: 'verification',
-        to: email,
-        code: result.verificationCode,
-        title: 'Verify your !health Sovereign Identity',
-        body: `Welcome to !health, ${fullName}. Please enter code ${result.verificationCode} or click the 1-click verify button below to verify your clinical identity.`,
-      });
-      setSuccessMessage(`Account created! A 6-digit verification code has been dispatched to ${email}.`);
-      setMode('verify-email');
-      setResendCooldown(30);
-    } else {
+    if (!result.ok) {
       setErrorMessage(result.error || 'Failed to register account.');
-    }
-  };
-
-  // 2. Handle Email Verification
-  const handleVerifyEmail = (e?: React.FormEvent, directCode?: string) => {
-    if (e) e.preventDefault();
-    setErrorMessage(null);
-    setSuccessMessage(null);
-
-    const codeToVerify = directCode || verificationCode;
-    if (!codeToVerify) {
-      setErrorMessage('Please enter the 6-digit verification code.');
       return;
     }
 
-    setIsLoading(true);
-    const result = verifyEmail(email, codeToVerify);
-    setIsLoading(false);
-
-    if (result.success && result.user) {
-      setSuccessMessage('Email verified successfully! Verified Sovereign Identity badge unlocked.');
-      setSimulatedEmail(null);
-      setTimeout(() => {
-        onLoginSuccess(result.user!);
-        onClose();
-      }, 1200);
+    setSuccessMessage(
+      result.requiresEmailVerification
+        ? `Account created! Check ${email} for your verification link before signing in.`
+        : 'Account created and ready to use.'
+    );
+    if (result.user && !result.requiresEmailVerification) {
+      onLoginSuccess(result.user);
+      onClose();
     } else {
-      setErrorMessage(result.error || 'Invalid verification code. Please check your simulated inbox.');
+      setMode('login');
     }
   };
 
-  // 3. Handle Resend Verification Code
+  // 2. Email verification is completed via the emailed link from Supabase Auth
+  const handleVerifyEmail = (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
+    setErrorMessage(null);
+    setSuccessMessage(
+      'Open the confirmation link sent to your email address to verify your account, then sign in.'
+    );
+  };
+
+  // 3. Resend Verification placeholder pointing to email confirmation flow
   const handleResendCode = () => {
     if (resendCooldown > 0) return;
-    setErrorMessage(null);
-    const res = resendVerificationCode(email);
-    if (res.success && res.code) {
-      setSimulatedEmail({
-        type: 'verification',
-        to: email,
-        code: res.code,
-        title: 'New Verification Code - !health Identity',
-        body: `Your new 6-digit verification code is: ${res.code}. Valid for 24 hours.`,
-      });
-      setSuccessMessage(`New code sent to ${email}. Check your simulated inbox preview below.`);
-      setResendCooldown(30);
-    } else {
-      setErrorMessage(res.error || 'Failed to resend code.');
-    }
+    setErrorMessage('Please request a fresh sign-in or password reset link if your email has not arrived.');
+    setResendCooldown(30);
   };
 
-  // 4. Handle Login
-  const handleLogin = (e: React.FormEvent) => {
+  // 4. Handle Login (Supabase backend only)
+  const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMessage(null);
     setSuccessMessage(null);
     setIsLoading(true);
 
-    const result = authenticateWithCredentials(email, password);
+    const result = await supabaseSignIn(email, password);
     setIsLoading(false);
 
-    if (result.success && result.user) {
-      if (result.requiresEmailVerification) {
-        // Prompt for verification
-        setErrorMessage('This account requires email verification. Please verify your email below.');
-        // Generate a new code for convenience
-        const res = resendVerificationCode(email);
-        if (res.code) {
-          setSimulatedEmail({
-            type: 'verification',
-            to: email,
-            code: res.code,
-            title: 'Verify your !health Sovereign Identity',
-            body: `Your account requires email verification. Your 6-digit verification code is ${res.code}.`,
-          });
-        }
-        setMode('verify-email');
-        return;
-      }
-
-      setSuccessMessage('Clinical Clearance Granted. Launching workspace...');
+    if (result.ok && result.user) {
+      setSuccessMessage('Sign-in verified. Launching workspace...');
       setTimeout(() => {
         onLoginSuccess(result.user!);
         onClose();
-      }, 800);
+      }, 450);
     } else {
       setErrorMessage(result.error || 'Invalid email or password.');
     }
   };
 
-  // 5. Handle Password Reset Request (Step 1)
-  const handleRequestPasswordReset = (e: React.FormEvent) => {
+  // 5. Handle Password Reset Request (Supabase backend only)
+  const handleRequestPasswordReset = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMessage(null);
     setSuccessMessage(null);
@@ -256,54 +209,24 @@ export const UserAuthSystemModal: React.FC<UserAuthSystemModalProps> = ({
     }
 
     setIsLoading(true);
-    const res = requestPasswordReset(email);
+    const res = await supabaseRequestPasswordReset(email);
     setIsLoading(false);
 
-    if (res.success && res.resetCode) {
-      setSimulatedEmail({
-        type: 'reset',
-        to: email,
-        code: res.resetCode,
-        title: '!health Password Reset Authorization',
-        body: `A password reset request was initiated for ${email}. Use code ${res.resetCode} to establish a new password.`,
-      });
-      setResetStep(2);
-      setSuccessMessage(`Reset code dispatched to ${email}. Check the simulated email preview below.`);
+    if (res.ok) {
+      setSuccessMessage(
+        res.message || 'If an account exists for that email, a password reset link has been sent.'
+      );
     } else {
-      setErrorMessage(res.error || 'No account found with this email address.');
+      setErrorMessage(res.error || 'Unable to send password reset email.');
     }
   };
 
-  // 6. Handle Password Reset Execution (Step 2)
+  // 6. Password reset execution happens via the emailed recovery link
   const handleExecutePasswordReset = (e: React.FormEvent) => {
     e.preventDefault();
-    setErrorMessage(null);
-    setSuccessMessage(null);
-
-    if (newPassword !== confirmNewPassword) {
-      setErrorMessage('New passwords do not match.');
-      return;
-    }
-
-    if (newPassword.length < 8) {
-      setErrorMessage('New password must be at least 8 characters long.');
-      return;
-    }
-
-    setIsLoading(true);
-    const res = resetPassword(email, resetCode, newPassword);
-    setIsLoading(false);
-
-    if (res.success) {
-      setSuccessMessage('Password reset successfully! You can now log in with your new password.');
-      setPassword(newPassword);
-      setSimulatedEmail(null);
-      setTimeout(() => {
-        setMode('login');
-      }, 1500);
-    } else {
-      setErrorMessage(res.error || 'Invalid or expired reset code.');
-    }
+    setErrorMessage(
+      'Password resets must be completed using the secure recovery link sent to your email.'
+    );
   };
 
   return (
@@ -449,7 +372,7 @@ export const UserAuthSystemModal: React.FC<UserAuthSystemModalProps> = ({
                     type="button"
                     onClick={() => {
                       setVerificationCode(simulatedEmail.code);
-                      handleVerifyEmail(undefined, simulatedEmail.code);
+                      handleVerifyEmail();
                     }}
                     className="px-3 py-1.5 rounded-lg bg-[#00A88F] hover:bg-[#008f7a] text-white text-xs font-bold transition cursor-pointer shadow-2xs flex items-center gap-1"
                   >
@@ -477,27 +400,6 @@ export const UserAuthSystemModal: React.FC<UserAuthSystemModalProps> = ({
           {/* 1. LOGIN FORM */}
           {mode === 'login' && (
             <form onSubmit={handleLogin} className="space-y-4 animate-in fade-in duration-150">
-              {/* Quick Account Switcher for Testing */}
-              <div className="p-3 bg-slate-50 rounded-xl border border-slate-200 text-xs space-y-1">
-                <label className="text-[10px] uppercase font-bold text-slate-500 block">
-                  Quick Enrolled Account Selector:
-                </label>
-                <select
-                  value={email}
-                  onChange={(e) => {
-                    setEmail(e.target.value);
-                    setPassword('HealthPass2026!');
-                  }}
-                  className="w-full bg-white text-slate-800 text-xs py-2 px-3 rounded-lg border border-slate-300 focus:outline-none focus:border-[#00A88F] cursor-pointer"
-                >
-                  <option value="">-- Choose an enrolled account to autofill credentials --</option>
-                  {loadAllUserAccounts().map((u) => (
-                    <option key={u.id} value={u.email}>
-                      {u.fullName} — {u.role.toUpperCase()} ({u.email})
-                    </option>
-                  ))}
-                </select>
-              </div>
 
               <div className="space-y-1.5">
                 <label className="text-xs font-bold text-slate-700">Email Address</label>
@@ -758,13 +660,13 @@ export const UserAuthSystemModal: React.FC<UserAuthSystemModalProps> = ({
                     maxLength={6}
                     value={verificationCode}
                     onChange={(e) => setVerificationCode(e.target.value.replace(/\D/g, ''))}
-                    placeholder="e.g. 742918"
+                    placeholder="000000"
                     className="w-full px-3.5 py-3 rounded-xl border border-slate-300 bg-slate-50 text-center font-mono font-bold text-lg tracking-widest text-slate-900 focus:outline-none focus:border-[#00A88F] focus:bg-white"
                     required
                   />
                 </div>
                 <p className="text-[11px] text-slate-500 text-center">
-                  Tip: Check the simulated email dispatch preview above or use universal code <strong>742918</strong>.
+                  Check your email inbox for your account confirmation link.
                 </p>
               </div>
 
@@ -862,14 +764,14 @@ export const UserAuthSystemModal: React.FC<UserAuthSystemModalProps> = ({
                       maxLength={6}
                       value={resetCode}
                       onChange={(e) => setResetCode(e.target.value.replace(/\D/g, ''))}
-                      placeholder="e.g. 882244"
+                      placeholder="000000"
                       className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-slate-50 text-center font-mono font-bold text-base tracking-widest text-slate-900 focus:outline-none focus:border-[#00A88F] focus:bg-white"
                       required
                     />
                   </div>
 
                   <div className="space-y-1.5">
-                    <label className="text-xs font-bold text-slate-700">New Password (Min 8 chars)</label>
+                    <label className="text-xs font-bold text-slate-700">New Password (Min 12 chars)</label>
                     <input
                       type="password"
                       value={newPassword}

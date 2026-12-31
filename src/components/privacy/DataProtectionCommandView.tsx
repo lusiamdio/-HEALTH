@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import {
   ShieldAlert,
   Lock,
@@ -52,7 +52,15 @@ import {
   updateChecklistStatus,
   addChecklistItem,
 } from '../../data/privacyFrameworkData';
-import { supabaseReportIncident } from '../../lib/supabaseApi';
+import {
+  getSupabaseAccessToken,
+  supabaseListDsr,
+  supabaseUpdateDsr,
+  supabaseListIncidents,
+  supabaseReportIncident,
+  supabaseFetchAuditLogs,
+  SupabaseAuditLogRow,
+} from '../../lib/supabaseApi';
 
 interface DataProtectionCommandViewProps {
   isSuperAdmin: boolean;
@@ -114,6 +122,74 @@ export const DataProtectionCommandView: React.FC<DataProtectionCommandViewProps>
 
   // Audit filter
   const [auditQuery, setAuditQuery] = useState('');
+  const [sbAuditRows, setSbAuditRows] = useState<SupabaseAuditLogRow[]>([]);
+  const isLiveSupabase = Boolean(getSupabaseAccessToken());
+
+  useEffect(() => {
+    if (!isSuperAdmin || !getSupabaseAccessToken()) return;
+    let active = true;
+    void Promise.all([
+      supabaseListDsr(),
+      supabaseListIncidents(),
+      supabaseFetchAuditLogs(),
+    ]).then(([sbDsrs, sbIncs, sbLogs]) => {
+      if (!active) return;
+      if (sbDsrs.length > 0) {
+        const statusMap: Record<string, PrivacyRequestStatus> = {
+          received: 'submitted',
+          identity_verification: 'awaiting_verification',
+          in_review: 'in_review',
+          fulfilled: 'completed',
+          rejected: 'declined_legal_hold',
+        };
+        setRequests(
+          sbDsrs.map((d) => ({
+            id: d.id,
+            userId: d.requester_id,
+            requesterName: d.subject,
+            requesterEmail: '',
+            type: (d.request_type === 'portability' || d.request_type === 'consent_withdrawal'
+              ? 'access'
+              : d.request_type) as PrivacyRequestRecord['type'],
+            description: d.details,
+            status: statusMap[d.status] || 'submitted',
+            submittedAt: d.created_at,
+            updatedAt: d.updated_at,
+            assignedTo: 'Privacy Office',
+            resolutionNote: d.resolution_notes || undefined,
+          }))
+        );
+      }
+      if (sbIncs.length > 0) {
+        setIncidents(
+          sbIncs.map((inc) => ({
+            id: inc.id,
+            title: inc.title,
+            severity: inc.severity,
+            status: (inc.status === 'detected'
+              ? 'investigating'
+              : inc.status === 'resolved'
+              ? 'closed'
+              : inc.status) as IncidentStatus,
+            detectedAt: inc.created_at,
+            reportedBy: inc.reported_by || 'System',
+            affectedDataCategories: inc.data_categories.join(', ') || 'Under assessment',
+            estimatedSubjects: inc.affected_records_estimate || 0,
+            regulatorNotificationStatus: inc.regulator_notified_at
+              ? `Notified ${new Date(inc.regulator_notified_at).toLocaleDateString()}`
+              : 'Pending POPIA s. 22 assessment',
+            remediationSummary: inc.containment_notes || inc.description || 'Initial containment underway.',
+          }))
+        );
+      }
+      if (Array.isArray(sbLogs) && sbLogs.length > 0) {
+        setSbAuditRows(sbLogs as SupabaseAuditLogRow[]);
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, [isSuperAdmin, auditTick]);
 
   // Add Incident form
   const [incTitle, setIncTitle] = useState('');
@@ -225,6 +301,16 @@ export const DataProtectionCommandView: React.FC<DataProtectionCommandViewProps>
   const handleUpdateDsr = (id: string, status: PrivacyRequestStatus) => {
     const note = dsrNotes[id]?.trim() || `Status updated to ${status} by ${adminName}`;
     setRequests(updatePrivacyRequestStatus(id, status, note, adminId, adminName));
+    if (getSupabaseAccessToken()) {
+      const sbStatusMap: Record<PrivacyRequestStatus, string> = {
+        submitted: 'received',
+        in_review: 'in_review',
+        awaiting_verification: 'identity_verification',
+        completed: 'fulfilled',
+        declined_legal_hold: 'rejected',
+      };
+      void supabaseUpdateDsr(id, sbStatusMap[status] || 'in_review', note);
+    }
     setAuditTick((t) => t + 1);
   };
 
@@ -278,9 +364,11 @@ export const DataProtectionCommandView: React.FC<DataProtectionCommandViewProps>
         <div className="flex items-start gap-2.5 text-xs">
           <AlertTriangle className="w-4 h-4 text-amber-500 shrink-0 mt-0.5" />
           <p className={isDark ? 'text-slate-300' : 'text-slate-700'}>
-            <strong>Governance Command (Super Admin only):</strong> All registers below persist changes
-            to local browser storage for this workspace and write every update to the{' '}
-            <strong>append-only audit trail</strong> (no edit or delete actions permitted on audit logs).
+            <strong>Governance Command (Super Admin only):</strong>{' '}
+            {isLiveSupabase
+              ? `Synced directly with Supabase PostgreSQL${sbAuditRows.length > 0 ? ` (${sbAuditRows.length} hash-chained audit events loaded)` : ''}. `
+              : 'Operating in local browser preview until Supabase server secrets are configured. '}
+            Every change writes to the <strong>append-only audit trail</strong> (no edit or delete actions permitted).
           </p>
         </div>
       </div>

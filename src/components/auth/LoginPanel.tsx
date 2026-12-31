@@ -28,6 +28,7 @@ import {
   detectDevicePlatform,
 } from '../../utils/webAuthn';
 import { useIsMobileOrTablet } from '../../utils/device';
+import { supabaseSignIn } from '../../lib/supabaseApi';
 
 interface LoginPanelProps {
   allUsers: UserAccount[];
@@ -79,20 +80,25 @@ export const LoginPanel: React.FC<LoginPanelProps> = ({
     return () => clearInterval(interval);
   }, []);
 
-  const handleCredentialLogin = (e: React.FormEvent) => {
+  const handleCredentialLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMessage(null);
 
-    const found = allUsers.find(
-      u => u.email.toLowerCase() === email.toLowerCase().trim()
-    );
-
-    if (!found) {
-      setErrorMessage('No account found with that email address.');
+    if (!email.trim() || !password) {
+      setErrorMessage('Enter both your email address and password.');
       return;
     }
 
-    triggerVerificationFlow(found);
+    setIsVerifying(true);
+    setVerificationStage('challenging');
+    const result = await supabaseSignIn(email.trim(), password);
+    if (!result.ok || !result.user) {
+      setIsVerifying(false);
+      setVerificationStage('idle');
+      setErrorMessage(result.error || 'Invalid email or password.');
+      return;
+    }
+    triggerVerificationFlow(result.user);
   };
 
   const handlePinInput = (index: number, val: string) => {
@@ -100,81 +106,51 @@ export const LoginPanel: React.FC<LoginPanelProps> = ({
     const nextPin = [...pin];
     nextPin[index] = val.slice(-1);
     setPin(nextPin);
-
-    // Auto-advance or submit
-    if (val && index < 5) {
-      const nextInput = document.getElementById(`pin-input-${index + 1}`);
-      nextInput?.focus();
-    }
-
-    if (index === 5 && val) {
-      const found = allUsers.find(
-        u => u.email.toLowerCase() === email.toLowerCase().trim()
-      ) || allUsers[0];
-      if (!found) {
-        setErrorMessage('No registered accounts available.');
-        return;
-      }
-      triggerVerificationFlow(found);
-    }
+    setErrorMessage('Offline dispensary PIN sign-in is disabled. Sign in with your verified email and password.');
   };
 
-  const triggerVerificationFlow = (userToLogin: UserAccount, authData?: WebAuthnVerificationData) => {
+  const triggerVerificationFlow = (userToLogin: UserAccount, _authData?: WebAuthnVerificationData) => {
     setIsVerifying(true);
     setVerificationStage('challenging');
 
     setTimeout(() => {
       setVerificationStage('hashing');
-    }, 400);
+    }, 300);
 
     setTimeout(() => {
       setVerificationStage('exchanging');
-    }, 800);
+    }, 600);
 
     setTimeout(() => {
       setVerificationStage('granted');
-    }, 1300);
+    }, 900);
 
     setTimeout(() => {
       setIsVerifying(false);
       onLoginSuccess(userToLogin);
       onClose?.();
-    }, 1800);
+    }, 1200);
   };
 
   /**
-   * Execute real Web Authentication API (WebAuthn / FIDO2) biometric scan
+   * Fail-closed WebAuthn check: server-side passkey signature verification must succeed
    */
   const handleBiometricScan = async () => {
     setIsScanningBiometric(true);
     setErrorMessage(null);
+    setWebAuthnData(null);
 
     try {
-      const targetUser = allUsers.find(
-        u => u.email.toLowerCase() === email.toLowerCase().trim()
-      ) || allUsers[0];
-      if (!targetUser) {
-        setIsScanningBiometric(false);
-        setErrorMessage('No registered account found.');
-        return;
-      }
-      const result = await requestHighSecurityClinicalBiometricAccess({
-        id: targetUser.id,
-        email: targetUser.email,
-        fullName: targetUser.fullName,
-      });
-
+      const result = await requestHighSecurityClinicalBiometricAccess();
       setWebAuthnData(result);
       setIsScanningBiometric(false);
-
-      if (result.success) {
-        triggerVerificationFlow(targetUser, result);
-      } else {
-        setErrorMessage('Biometric verification challenge cancelled or timed out.');
-      }
+      setErrorMessage(
+        result.diagnosticNotes ||
+          'Passkey sign-in is not yet enabled on the server. Use your email and password.'
+      );
     } catch (err: any) {
       setIsScanningBiometric(false);
-      setErrorMessage(err?.message || 'Web Authentication biometric request failed.');
+      setErrorMessage(err?.message || 'Biometric verification is currently unavailable.');
     }
   };
 
@@ -590,14 +566,9 @@ export const LoginPanel: React.FC<LoginPanelProps> = ({
                       if (num === 'C') {
                         setPin(['', '', '', '', '', '']);
                       } else if (num === 'OK') {
-                        const found = allUsers.find(
-                          u => u.email.toLowerCase() === email.toLowerCase().trim()
-                        ) || allUsers[0];
-                        if (!found) {
-                          setErrorMessage('No registered accounts available.');
-                        } else {
-                          triggerVerificationFlow(found);
-                        }
+                        setErrorMessage(
+                          'Offline dispensary PIN sign-in is disabled. Please use your verified email and password.'
+                        );
                       } else {
                         const firstEmpty = pin.findIndex(d => d === '');
                         if (firstEmpty !== -1) {
@@ -611,73 +582,36 @@ export const LoginPanel: React.FC<LoginPanelProps> = ({
                   </button>
                 ))}
               </div>
+              {errorMessage && (
+                <div className="p-3 rounded-xl bg-rose-950/50 text-rose-300 text-xs flex items-start gap-2 shadow-sm">
+                  <AlertCircle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
+                  <span>{errorMessage}</span>
+                </div>
+              )}
             </div>
           ) : (
-            /* MODE 3: 1-Click Sovereign Clinical Identity Selector */
-            <div className="space-y-3">
-              <span className="text-[11px] font-bold text-teal-400 font-mono uppercase tracking-wider block">
-                Select Sovereign Role to Launch:
-              </span>
-              <div className="space-y-2 max-h-[220px] overflow-y-auto pr-1">
-                {allUsers.slice(0, 5).map((u) => (
-                  <button
-                    key={u.id}
-                    type="button"
-                    onClick={() => triggerVerificationFlow(u)}
-                    className="w-full p-2.5 rounded-xl bg-slate-900/90 hover:bg-teal-950/40 transition flex items-center justify-between group cursor-pointer text-left shadow-xs"
-                  >
-                    <div className="flex items-center gap-3">
-                      <div className="w-8 h-8 rounded-lg bg-teal-950 flex items-center justify-center text-teal-300 font-bold shrink-0">
-                        {u.avatarUrl ? (
-                          <SafeImage
-                            src={u.avatarUrl}
-                            alt={u.fullName}
-                            className="w-full h-full object-cover rounded-lg"
-                            fallback={u.fullName[0]}
-                          />
-                        ) : (
-                          u.fullName[0]
-                        )}
-                      </div>
-                      <div className="truncate">
-                        <div className="flex items-center gap-2">
-                          <p className="text-xs font-bold text-white group-hover:text-teal-300 truncate">
-                            {u.fullName}
-                          </p>
-                          <span className="text-[9px] px-1.5 py-0.2 rounded bg-teal-950 text-teal-300 uppercase font-mono">
-                            {u.role}
-                          </span>
-                        </div>
-                        <p className="text-[10px] text-slate-400 truncate">
-                          {u.healthFacility} · {u.countryName}
-                        </p>
-                      </div>
-                    </div>
-                    <ArrowRight className="w-3.5 h-3.5 text-slate-500 group-hover:text-teal-300 group-hover:translate-x-0.5 transition shrink-0" />
-                  </button>
-                ))}
+            /* MODE 3: Password-only notice (1-click unauthenticated role switching removed) */
+            <div className="space-y-3 py-4 text-center">
+              <div className="p-4 rounded-2xl bg-slate-900/90 text-xs text-slate-300 leading-relaxed">
+                Direct 1-click role switching is disabled. Sign in with your registered email and
+                password to access your assigned workspace.
               </div>
+              <button
+                type="button"
+                onClick={() => setAuthMethod('credentials')}
+                className="px-4 py-2 rounded-xl bg-[#00A88F] hover:bg-teal-600 text-xs font-bold text-white transition cursor-pointer"
+              >
+                Use Email & Password
+              </button>
             </div>
           )}
 
-          {/* Quick Demo Identities Footer Strip */}
+          {/* Authentication Policy Strip */}
           <div className="mt-6 pt-4 bg-slate-900/40 p-3 rounded-2xl">
-            <span className="text-[10px] text-slate-400 uppercase tracking-wider font-mono block mb-2">
-              Instant 1-Click Roles:
-            </span>
-            <div className="flex flex-wrap gap-2">
-              {allUsers.slice(0, 4).map((u) => (
-                <button
-                  key={u.id}
-                  type="button"
-                  onClick={() => triggerVerificationFlow(u)}
-                  className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-[11px] text-slate-300 hover:text-white transition flex items-center gap-1.5 cursor-pointer shadow-2xs"
-                >
-                  <span className="w-1.5 h-1.5 rounded-full bg-teal-400" />
-                  <span className="truncate max-w-[110px]">{u.fullName.split(' ')[0]} ({u.role})</span>
-                </button>
-              ))}
-            </div>
+            <p className="text-[11px] text-slate-400 leading-relaxed">
+              Every session requires verified account credentials. Role permissions are enforced by
+              the backend database.
+            </p>
           </div>
         </div>
 

@@ -6,10 +6,14 @@ import { createServer as createViteServer } from "vite";
 import dotenv from "dotenv";
 import { GoogleGenAI } from "@google/genai";
 import {
+  AuthenticatedSupabaseRequest,
   getSupabaseConfig,
   isSupabaseConfigured,
   isSupabaseAdminConfigured,
+  requireSupabaseAuth,
+  requireSupabaseRole,
   supabaseAdminRest,
+  supabaseUserRest,
 } from "./supabaseServer";
 import { createSupabaseRouter } from "./supabaseRoutes";
 
@@ -36,12 +40,12 @@ const rateBuckets = new Map<string, RateBucket>();
 
 function createRateLimiter(options: { windowMs: number; maxRequests: number; keyPrefix: string }) {
   return (req: express.Request, res: express.Response, next: express.NextFunction) => {
-    const forwarded = req.headers["x-forwarded-for"];
-    const ip =
-      (typeof forwarded === "string" ? forwarded.split(",")[0].trim() : "") ||
-      req.socket.remoteAddress ||
-      "unknown";
-    const key = `${options.keyPrefix}:${ip}`;
+    // Always use Express-resolved req.ip (never trust raw caller-supplied X-Forwarded-For headers)
+    const authUserId = (req as AuthenticatedSupabaseRequest).supabaseUserId;
+    const clientIp = req.ip || req.socket.remoteAddress || "unknown";
+    const key = authUserId
+      ? `${options.keyPrefix}:uid:${authUserId}`
+      : `${options.keyPrefix}:ip:${clientIp}`;
     const now = Date.now();
 
     let bucket = rateBuckets.get(key);
@@ -242,6 +246,74 @@ function parseJsonSafe(raw: string): Record<string, unknown> | null {
   }
 }
 
+// Strip common personal identifiers before sending free-text health inputs to an external AI processor
+function scrubIdentifiers(text: string): string {
+  return text
+    .replace(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g, "[EMAIL_REDACTED]")
+    .replace(/\+?\d[\d\s\-()]{7,}\d/g, "[PHONE_REDACTED]")
+    .replace(/\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/gi, "[ID_REDACTED]")
+    .replace(/\b(NHI|ID|MRN|LIC|PASSPORT)[:\s#-]*[A-Z0-9-]{4,}\b/gi, "[HEALTH_ID_REDACTED]");
+}
+
+async function writeServerAuditLog(
+  table: "privacy_audit_logs" | "security_audit_logs",
+  entry: {
+    actor_id?: string | null;
+    actor_role?: string | null;
+    event_type: string;
+    resource_type: string;
+    resource_id?: string | null;
+    details?: Record<string, unknown>;
+  }
+): Promise<void> {
+  const sbCfg = getSupabaseConfig();
+  if (!sbCfg?.serviceRoleKey) return;
+  try {
+    const payload =
+      table === "security_audit_logs"
+        ? {
+            actor_id: entry.actor_id || null,
+            actor_role: entry.actor_role || null,
+            action: entry.event_type,
+            resource_type: entry.resource_type,
+            resource_id: entry.resource_id || null,
+            metadata: entry.details || {},
+          }
+        : {
+            actor_id: entry.actor_id || null,
+            actor_role: entry.actor_role || null,
+            event_type: entry.event_type,
+            resource_type: entry.resource_type,
+            resource_id: entry.resource_id || null,
+            details: entry.details || {},
+          };
+    await supabaseAdminRest(sbCfg, `/${table}`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+  } catch {
+    // Non-blocking audit telemetry failure must never leak secrets
+  }
+}
+
+const FIXED_EMAIL_TEMPLATES: Record<string, { subject: string; body: (name: string) => string }> = {
+  welcome: {
+    subject: "Welcome to !health",
+    body: (name) =>
+      `Hello ${name},\n\nYour !health account is active. You can sign in anytime to manage your care workspace and privacy preferences.\n\n— !health Platform`,
+  },
+  security_alert: {
+    subject: "!health Security Notice",
+    body: (name) =>
+      `Hello ${name},\n\nA security-relevant action was performed on your !health account. If you did not initiate this action, please reset your password immediately.\n\n— !health Security Office`,
+  },
+  dsr_update: {
+    subject: "!health Privacy Request Update",
+    body: (name) =>
+      `Hello ${name},\n\nThere is an update to your data privacy request. Sign in to the Privacy & Data Governance Centre to review the latest status.\n\n— !health Privacy Office`,
+  },
+};
+
 async function startServer() {
   const app = express();
   const PORT = Number(process.env.PORT) || 3000;
@@ -250,13 +322,17 @@ async function startServer() {
   app.disable("x-powered-by");
   app.use(express.json({ limit: "2mb" }));
 
-  // Baseline security headers (avoid X-Frame-Options for embedded preview compatibility)
+  // Baseline security headers including CSP (avoid X-Frame-Options for embedded preview compatibility)
   app.use((_req, res, next) => {
     res.setHeader("X-Content-Type-Options", "nosniff");
     res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
     res.setHeader("Permissions-Policy", "camera=(self), microphone=(self), geolocation=(self)");
     if (process.env.NODE_ENV === "production") {
       res.setHeader("Strict-Transport-Security", "max-age=31536000; includeSubDomains");
+      res.setHeader(
+        "Content-Security-Policy",
+        "default-src 'self'; script-src 'self'; style-src 'self' https://fonts.googleapis.com 'unsafe-inline'; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https:; connect-src 'self' https:; object-src 'none'; base-uri 'self'; form-action 'self'"
+      );
     }
     next();
   });
@@ -322,11 +398,11 @@ async function startServer() {
     });
   });
 
-  // Server-issued WebAuthn challenge endpoint (persisted in Supabase when configured, else replay-safe TTL map)
-  app.post("/api/auth/webauthn/challenge", authLimiter, async (req, res) => {
-    const body = req.body && typeof req.body === "object" ? req.body : {};
-    const userId = sanitizeText(body.userId, 128) || "anonymous";
-    const purpose = body.purpose === "register" ? "register" : "authenticate";
+  // Server-issued WebAuthn challenge endpoint (authenticated only)
+  app.post("/api/auth/webauthn/challenge", authLimiter, requireSupabaseAuth, async (req: AuthenticatedSupabaseRequest, res) => {
+    const body = req.body && typeof req.body === "object" ? (req.body as Record<string, unknown>) : {};
+    const userId = req.supabaseUserId!;
+    const purpose = body?.purpose === "register" ? "register" : "authenticate";
     const challengeHex = crypto.randomBytes(32).toString("hex");
     const now = Date.now();
     const expiresAt = now + CHALLENGE_TTL_MS;
@@ -335,26 +411,23 @@ async function startServer() {
     const sbCfg = getSupabaseConfig();
     if (sbCfg?.serviceRoleKey) {
       try {
-        const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(userId);
         await supabaseAdminRest(sbCfg, "/webauthn_challenges", {
           method: "POST",
           body: JSON.stringify({
             challenge: challengeHex,
-            user_id: isUuid ? userId : null,
+            user_id: userId,
             purpose,
             expires_at: expiresIso,
           }),
         });
       } catch (err) {
-        console.warn("WebAuthn DB challenge store fallback:", err);
+        console.warn("WebAuthn DB challenge store error:", err);
       }
     }
 
-    // Clean expired challenges opportunistically
     for (const [key, val] of pendingWebAuthnChallenges.entries()) {
       if (now >= val.expiresAt) pendingWebAuthnChallenges.delete(key);
     }
-
     pendingWebAuthnChallenges.set(challengeHex, { expiresAt, userId });
 
     return res.json({
@@ -365,125 +438,93 @@ async function startServer() {
     });
   });
 
-  // Single-use WebAuthn challenge consumption check
-  app.post("/api/auth/webauthn/verify-challenge", authLimiter, async (req, res) => {
-    const body = req.body && typeof req.body === "object" ? req.body : {};
-    const challengeHex = sanitizeText(body.challengeHex, 128);
-    if (!challengeHex) {
-      return res.status(400).json({ ok: false, error: "Challenge is required." });
-    }
-
-    const sbCfg = getSupabaseConfig();
-    if (sbCfg?.serviceRoleKey) {
-      try {
-        const lookup = await supabaseAdminRest(
-          sbCfg,
-          `/webauthn_challenges?challenge=eq.${encodeURIComponent(challengeHex)}&consumed_at=is.null&select=*&limit=1`
-        );
-        if (lookup.ok) {
-          const rows = (await lookup.json().catch(() => [])) as Array<{
-            challenge: string;
-            user_id: string | null;
-            expires_at: string;
-          }>;
-          if (Array.isArray(rows) && rows.length > 0) {
-            const row = rows[0];
-            await supabaseAdminRest(
-              sbCfg,
-              `/webauthn_challenges?challenge=eq.${encodeURIComponent(challengeHex)}`,
-              {
-                method: "PATCH",
-                body: JSON.stringify({ consumed_at: new Date().toISOString() }),
-              }
-            );
-            if (Date.now() > Date.parse(row.expires_at)) {
-              return res.status(401).json({ ok: false, error: "Challenge expired." });
-            }
-            pendingWebAuthnChallenges.delete(challengeHex);
-            return res.json({ ok: true, verified: true, userId: row.user_id || "anonymous" });
-          }
-        }
-      } catch (err) {
-        console.warn("WebAuthn DB verify fallback:", err);
-      }
-    }
-
-    const record = pendingWebAuthnChallenges.get(challengeHex);
-    if (!record) {
-      return res.status(401).json({ ok: false, error: "Challenge not found or already used." });
-    }
-
-    pendingWebAuthnChallenges.delete(challengeHex);
-    if (Date.now() > record.expiresAt) {
-      return res.status(401).json({ ok: false, error: "Challenge expired." });
-    }
-
-    return res.json({ ok: true, verified: true, userId: record.userId });
+  // Fail closed: challenge-only verification cannot authenticate a user without full COSE signature verification
+  app.post("/api/auth/webauthn/verify-challenge", authLimiter, (_req, res) => {
+    return res.status(501).json({
+      ok: false,
+      verified: false,
+      error: "Full server-side passkey signature verification is not enabled. Sign in with your email and password.",
+    });
   });
 
-  // Transactional email dispatch (uses Resend API when RESEND_API_KEY + EMAIL_FROM are configured)
-  app.post("/api/email/dispatch", authLimiter, async (req, res) => {
-    const body = req.body && typeof req.body === "object" ? req.body : {};
-    const to = sanitizeText(body.to, 254).toLowerCase();
-    const subject = sanitizeText(body.subject, 160);
-    const text = sanitizeText(body.text, 4000);
-
-    if (!isValidEmail(to) || !subject || !text) {
-      return res.status(400).json({
-        ok: false,
-        error: "Valid recipient email, subject, and message text are required.",
-      });
-    }
-
-    const apiKey = process.env.RESEND_API_KEY;
-    const from = process.env.EMAIL_FROM;
-
-    if (!apiKey || !from) {
-      return res.json({
-        ok: true,
-        delivered: false,
-        mode: "preview",
-        message: "Email secrets not configured; using inline preview mode.",
-      });
-    }
-
-    try {
-      const response = await fetch("https://api.resend.com/emails", {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${apiKey}`,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          from,
-          to: [to],
-          subject,
-          text,
-        }),
-      });
-
-      if (!response.ok) {
-        return res.status(502).json({
+  // Transactional email dispatch: strictly authenticated, fixed templates only, sent only to caller's verified profile email
+  app.post(
+    "/api/email/dispatch",
+    authLimiter,
+    requireSupabaseAuth,
+    requireSupabaseRole("admin", "doctor", "government"),
+    async (req: AuthenticatedSupabaseRequest, res) => {
+      const body = req.body && typeof req.body === "object" ? (req.body as Record<string, unknown>) : {};
+      const templateId = sanitizeText(body.templateId, 40);
+      const template = FIXED_EMAIL_TEMPLATES[templateId];
+      if (!template) {
+        return res.status(400).json({
           ok: false,
-          delivered: false,
-          error: "Upstream email provider rejected the request.",
+          error: "Unsupported email template.",
         });
       }
 
-      const data = (await response.json()) as { id?: string };
-      return res.json({ ok: true, delivered: true, mode: "resend", emailId: data.id || null });
-    } catch (err) {
-      console.error("Email dispatch error:", err);
-      return res.status(502).json({
-        ok: false,
-        delivered: false,
-        error: "Unable to reach email provider.",
-      });
-    }
-  });
+      const recipient = req.supabaseProfile!.email.toLowerCase();
+      if (!isValidEmail(recipient)) {
+        return res.status(400).json({ ok: false, error: "Profile email is invalid." });
+      }
 
-  // --- DHIS2 Interoperability Proxy Endpoints ---
-  app.get("/api/dhis2/status", dhis2Limiter, async (req, res) => {
+      const apiKey = process.env.RESEND_API_KEY;
+      const from = process.env.EMAIL_FROM;
+      if (!apiKey || !from) {
+        return res.status(503).json({
+          ok: false,
+          delivered: false,
+          error: "Email delivery service is not configured.",
+        });
+      }
+
+      try {
+        const response = await fetch("https://api.resend.com/emails", {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${apiKey}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            from,
+            to: [recipient],
+            subject: template.subject,
+            text: template.body(req.supabaseProfile!.full_name || "User"),
+          }),
+        });
+
+        if (!response.ok) {
+          return res.status(502).json({
+            ok: false,
+            delivered: false,
+            error: "Upstream email provider rejected the request.",
+          });
+        }
+
+        const data = (await response.json()) as { id?: string };
+        await writeServerAuditLog("security_audit_logs", {
+          actor_id: req.supabaseUserId,
+          actor_role: req.supabaseProfile!.role,
+          event_type: "email_template_sent",
+          resource_type: "email",
+          resource_id: data.id || templateId,
+          details: { templateId },
+        });
+        return res.json({ ok: true, delivered: true, mode: "resend", emailId: data.id || null });
+      } catch (err) {
+        console.error("Email dispatch error:", err);
+        return res.status(502).json({
+          ok: false,
+          delivered: false,
+          error: "Unable to reach email provider.",
+        });
+      }
+    }
+  );
+
+  // --- DHIS2 Interoperability Proxy Endpoints (Government & Super Admin only) ---
+  app.get("/api/dhis2/status", requireSupabaseAuth, requireSupabaseRole("government", "admin"), dhis2Limiter, async (req: AuthenticatedSupabaseRequest, res) => {
     const config = getDhis2Config();
     if (!config) {
       return res.json({
@@ -545,7 +586,7 @@ async function startServer() {
     }
   });
 
-  app.get("/api/dhis2/metadata", dhis2Limiter, async (req, res) => {
+  app.get("/api/dhis2/metadata", requireSupabaseAuth, requireSupabaseRole("government", "admin"), dhis2Limiter, async (req: AuthenticatedSupabaseRequest, res) => {
     const resource = sanitizeText(req.query.resource, 40) || "organisationUnits";
     if (!DHIS2_ALLOWED_RESOURCES.has(resource)) {
       return res.status(400).json({
@@ -606,7 +647,7 @@ async function startServer() {
     }
   });
 
-  app.get("/api/dhis2/data-value-sets", dhis2Limiter, async (req, res) => {
+  app.get("/api/dhis2/data-value-sets", requireSupabaseAuth, requireSupabaseRole("government", "admin"), dhis2Limiter, async (req: AuthenticatedSupabaseRequest, res) => {
     const dataSet = sanitizeText(req.query.dataSet, 64);
     const period = sanitizeText(req.query.period, 32);
     const orgUnit = sanitizeText(req.query.orgUnit, 64);
@@ -648,7 +689,7 @@ async function startServer() {
     }
   });
 
-  app.post("/api/dhis2/data-value-sets", dhis2Limiter, async (req, res) => {
+  app.post("/api/dhis2/data-value-sets", requireSupabaseAuth, requireSupabaseRole("government", "admin"), dhis2Limiter, async (req: AuthenticatedSupabaseRequest, res) => {
     const body = req.body && typeof req.body === "object" ? (req.body as Record<string, unknown>) : {};
     const dataSet = sanitizeText(body.dataSet, 64);
     const period = sanitizeText(body.period, 32);
@@ -725,6 +766,14 @@ async function startServer() {
           error: `DHIS2 dataValueSets import rejected (HTTP ${response.status}).`,
         });
       }
+      await writeServerAuditLog("security_audit_logs", {
+        actor_id: req.supabaseUserId,
+        actor_role: req.supabaseProfile!.role,
+        event_type: "dhis2_data_value_set_pushed",
+        resource_type: "dhis2_data_value_sets",
+        resource_id: `${dataSet}:${period}:${orgUnit}`,
+        details: { valueCount: dataValues.length, mode: "live" },
+      });
       return res.json({
         ok: true,
         mode: "live",
@@ -739,12 +788,12 @@ async function startServer() {
     }
   });
 
-  app.post("/api/dhis2/tracker/import", dhis2Limiter, async (req, res) => {
+  app.post("/api/dhis2/tracker/import", requireSupabaseAuth, requireSupabaseRole("government", "admin"), dhis2Limiter, async (req: AuthenticatedSupabaseRequest, res) => {
     const body = req.body && typeof req.body === "object" ? (req.body as Record<string, unknown>) : {};
-    const events = Array.isArray(body.events) ? body.events : [];
-    const trackedEntities = Array.isArray(body.trackedEntities) ? body.trackedEntities : [];
-    const enrollments = Array.isArray(body.enrollments) ? body.enrollments : [];
-    const totalItems = events.length + trackedEntities.length + enrollments.length;
+    const rawEvents = Array.isArray(body.events) ? body.events : [];
+    const rawTrackedEntities = Array.isArray(body.trackedEntities) ? body.trackedEntities : [];
+    const rawEnrollments = Array.isArray(body.enrollments) ? body.enrollments : [];
+    const totalItems = rawEvents.length + rawTrackedEntities.length + rawEnrollments.length;
 
     if (totalItems === 0) {
       return res.status(400).json({
@@ -756,6 +805,43 @@ async function startServer() {
       return res.status(413).json({
         ok: false,
         error: "Tracker batch exceeds the maximum size of 200 objects.",
+      });
+    }
+
+    // Strict payload shape validation for DHIS2 Tracker imports
+    const sanitizeDataValues = (rawDvs: unknown) => {
+      if (!Array.isArray(rawDvs)) return [];
+      return rawDvs
+        .filter((dv): dv is Record<string, unknown> => Boolean(dv && typeof dv === "object"))
+        .slice(0, 100)
+        .map((dv) => ({
+          dataElement: sanitizeText(dv.dataElement, 64),
+          value: sanitizeText(String(dv.value ?? ""), 200),
+        }))
+        .filter((dv) => DHIS2_UID_RE.test(dv.dataElement) && dv.value.length > 0);
+    };
+
+    const events = rawEvents
+      .filter((e): e is Record<string, unknown> => Boolean(e && typeof e === "object"))
+      .map((e) => {
+        const program = sanitizeText(e.program, 64);
+        const orgUnit = sanitizeText(e.orgUnit, 64);
+        const occurredAt = sanitizeText(e.occurredAt || e.eventDate, 32);
+        if (!DHIS2_UID_RE.test(program) || !DHIS2_UID_RE.test(orgUnit)) return null;
+        return {
+          program,
+          orgUnit,
+          ...(occurredAt ? { occurredAt } : {}),
+          status: sanitizeText(e.status, 24) || "COMPLETED",
+          dataValues: sanitizeDataValues(e.dataValues),
+        };
+      })
+      .filter((e): e is NonNullable<typeof e> => e !== null);
+
+    if (rawEvents.length > 0 && events.length === 0) {
+      return res.status(400).json({
+        ok: false,
+        error: "Each tracker event requires valid program and orgUnit identifiers.",
       });
     }
 
@@ -772,8 +858,12 @@ async function startServer() {
 
     const trackerPayload: Record<string, unknown> = {};
     if (events.length) trackerPayload.events = events;
-    if (trackedEntities.length) trackerPayload.trackedEntities = trackedEntities;
-    if (enrollments.length) trackerPayload.enrollments = enrollments;
+    if (rawTrackedEntities.length || rawEnrollments.length) {
+      return res.status(400).json({
+        ok: false,
+        error: "Only validated aggregate events are permitted through this proxy.",
+      });
+    }
 
     const config = getDhis2Config();
     if (!config) {
@@ -829,6 +919,14 @@ async function startServer() {
       }
 
       const jobId = result?.response?.id || null;
+      await writeServerAuditLog("security_audit_logs", {
+        actor_id: req.supabaseUserId,
+        actor_role: req.supabaseProfile!.role,
+        event_type: "dhis2_tracker_import",
+        resource_type: "dhis2_tracker",
+        resource_id: jobId || "batch",
+        details: { eventCount: events.length, orgUnitIdScheme, dataElementIdScheme, mode: "live" },
+      });
       return res.status(asyncMode ? 202 : 200).json({
         ok: true,
         mode: "live",
@@ -848,7 +946,7 @@ async function startServer() {
     }
   });
 
-  app.get("/api/dhis2/tracker/jobs/:jobId", dhis2Limiter, async (req, res) => {
+  app.get("/api/dhis2/tracker/jobs/:jobId", requireSupabaseAuth, requireSupabaseRole("government", "admin"), dhis2Limiter, async (req: AuthenticatedSupabaseRequest, res) => {
     const jobId = sanitizeText(req.params.jobId, 64);
     if (!DHIS2_JOB_ID_RE.test(jobId)) {
       return res.status(400).json({ ok: false, error: "Invalid job ID format." });
@@ -883,33 +981,50 @@ async function startServer() {
     }
   });
 
-  // Sync status endpoint
-  app.get("/api/sync/status", syncLimiter, (_req, res) => {
-    const sbAdmin = isSupabaseAdminConfigured();
+  // Sync status endpoint (authenticated only, never exposes global counts to anonymous callers)
+  app.get("/api/sync/status", requireSupabaseAuth, syncLimiter, async (req: AuthenticatedSupabaseRequest, res) => {
+    const sbCfg = getSupabaseConfig();
+    let entityCount = 0;
+    if (sbCfg && req.supabaseToken) {
+      try {
+        const own = await supabaseUserRest(
+          sbCfg,
+          `/sync_mutations?select=server_revision&order=server_revision.desc&limit=200`,
+          req.supabaseToken
+        );
+        if (own.ok) {
+          const rows = (await own.json().catch(() => [])) as unknown[];
+          entityCount = Array.isArray(rows) ? rows.length : 0;
+        }
+      } catch {
+        entityCount = 0;
+      }
+    }
     res.json({
       ok: true,
       platform: "!health",
       revision: syncRevision,
-      entityCount: syncedLedger.size,
-      batchCount: syncReceipts.length,
-      persistenceMode: sbAdmin
-        ? "supabase-postgresql"
-        : process.env.DATABASE_URL
-        ? "configured-external-db"
-        : "in-memory-preview",
+      entityCount,
+      persistenceMode: isSupabaseAdminConfigured() ? "supabase-postgresql" : "unavailable",
       timestamp: new Date().toISOString(),
-      latestReceipt: syncReceipts[0] || null,
     });
   });
 
-  // Idempotent batch sync push endpoint with real SHA-256 verification digest
-  app.post("/api/sync/push", syncLimiter, (req, res) => {
+  // Idempotent batch sync push endpoint (authenticated, actor derived strictly from verified JWT, persisted to Postgres)
+  app.post("/api/sync/push", requireSupabaseAuth, syncLimiter, async (req: AuthenticatedSupabaseRequest, res) => {
     try {
+      const actorId = req.supabaseUserId!;
+      const actorRole = req.supabaseProfile!.role;
+      const actorName = req.supabaseProfile!.full_name || req.supabaseEmail || "Authenticated User";
+      const sbCfg = getSupabaseConfig();
+      if (!sbCfg) {
+        return res.status(503).json({ ok: false, error: "Sync database is not configured." });
+      }
+
       const body = req.body as {
         records?: unknown;
         clientBatchId?: unknown;
         countryCode?: unknown;
-        operatorRole?: unknown;
       };
 
       if (!Array.isArray(body?.records)) {
@@ -933,14 +1048,33 @@ async function startServer() {
         });
       }
 
-      const nowIso = new Date().toISOString();
+      const ALLOWED_ENTITY_TYPES = new Set([
+        "exchange_event",
+        "patient_record",
+        "queue_item",
+        "chw_visit",
+        "pharmacy_item",
+        "lab_specimen",
+        "user_profile",
+      ]);
+
+      const nowMs = Date.now();
+      const nowIso = new Date(nowMs).toISOString();
       const batchId =
         sanitizeText(body.clientBatchId, 80) ||
-        `BATCH-${Date.now().toString(36).toUpperCase()}-${crypto.randomBytes(2).toString("hex").toUpperCase()}`;
-      const countryCode = sanitizeText(body.countryCode, 8).toUpperCase() || "KE";
-      const serialized = JSON.stringify(body.records);
-      const byteSize = Buffer.byteLength(serialized, "utf8");
-      const sha256Hash = crypto.createHash("sha256").update(serialized).digest("hex");
+        `BATCH-${nowMs.toString(36).toUpperCase()}-${crypto.randomBytes(3).toString("hex").toUpperCase()}`;
+      const countryCode = sanitizeText(body.countryCode, 8).toUpperCase() || req.supabaseProfile!.country_code || "ZA";
+
+      const mutationRows: Array<{
+        mutation_id: string;
+        actor_id: string;
+        actor_role: string;
+        entity_type: string;
+        entity_id: string;
+        operation: "upsert" | "delete";
+        payload: unknown;
+        client_updated_at: string;
+      }> = [];
 
       let acceptedCount = 0;
       let deduplicatedCount = 0;
@@ -952,41 +1086,78 @@ async function startServer() {
         const entityType = sanitizeText(item.entityType, 64);
         const entityId = sanitizeText(item.entityId, 128);
         const operation = item.operation === "delete" ? "delete" : "upsert";
-        const clientUpdatedAt = sanitizeText(item.clientUpdatedAt, 64) || nowIso;
+        if (!mutationId || !ALLOWED_ENTITY_TYPES.has(entityType) || !entityId) continue;
 
-        if (!mutationId || !entityType || !entityId) continue;
+        // Clamp client timestamps so callers cannot poison last-write-wins with future dates
+        const parsedClientMs = Date.parse(sanitizeText(item.clientUpdatedAt, 64));
+        const safeClientIso =
+          Number.isFinite(parsedClientMs) && parsedClientMs <= nowMs + 60_000
+            ? new Date(parsedClientMs).toISOString()
+            : nowIso;
 
-        if (seenMutationIds.has(mutationId)) {
+        const scopedKey = `${actorId}:${entityType}:${entityId}`;
+        if (seenMutationIds.has(`${actorId}:${mutationId}`)) {
           deduplicatedCount += 1;
           continue;
         }
+        seenMutationIds.add(`${actorId}:${mutationId}`);
 
-        const key = `${entityType}:${entityId}`;
-        const existing = syncedLedger.get(key);
-        const existingTime = existing ? Date.parse(existing.clientUpdatedAt) || 0 : 0;
-        const incomingTime = Date.parse(clientUpdatedAt) || Date.now();
+        const existing = syncedLedger.get(scopedKey);
+        syncRevision += 1;
+        syncedLedger.set(scopedKey, {
+          mutationId,
+          entityType,
+          entityId,
+          operation,
+          payload: item.payload ?? null,
+          clientUpdatedAt: safeClientIso,
+          actorRole,
+          actorName,
+          version: (existing?.version || 0) + 1,
+          serverRevision: syncRevision,
+          serverReceivedAt: nowIso,
+          batchId,
+        });
 
-        seenMutationIds.add(mutationId);
+        mutationRows.push({
+          mutation_id: mutationId,
+          actor_id: actorId,
+          actor_role: actorRole,
+          entity_type: entityType,
+          entity_id: entityId,
+          operation,
+          payload: item.payload ?? {},
+          client_updated_at: safeClientIso,
+        });
+        acceptedCount += 1;
+      }
 
-        // Last-write-wins conflict resolution using client timestamp
-        if (!existing || incomingTime >= existingTime) {
-          syncRevision += 1;
-          syncedLedger.set(key, {
-            mutationId,
-            entityType,
-            entityId,
-            operation,
-            payload: item.payload ?? null,
-            clientUpdatedAt,
-            actorRole: sanitizeText(item.actorRole, 32) || undefined,
-            actorName: sanitizeText(item.actorName, 120) || undefined,
-            version: typeof item.version === "number" ? item.version : (existing?.version || 0) + 1,
-            serverRevision: syncRevision,
-            serverReceivedAt: nowIso,
-            batchId,
+      if (mutationRows.length === 0 && deduplicatedCount === 0) {
+        return res.status(400).json({ ok: false, error: "No valid sync mutations provided." });
+      }
+
+      const serialized = JSON.stringify(mutationRows);
+      const byteSize = Buffer.byteLength(serialized, "utf8");
+      const sha256Hash = crypto.createHash("sha256").update(serialized).digest("hex");
+
+      // Persist mutations & SHA-256 receipt in PostgreSQL under the caller's verified JWT (RLS enforced)
+      if (mutationRows.length > 0) {
+        const mutRes = await supabaseUserRest(
+          sbCfg,
+          "/sync_mutations?on_conflict=mutation_id",
+          req.supabaseToken!,
+          {
+            method: "POST",
+            headers: { Prefer: "resolution=ignore-duplicates" },
+            body: JSON.stringify(mutationRows),
+          }
+        );
+        if (!mutRes.ok) {
+          return res.status(502).json({
+            ok: false,
+            error: "Failed to persist sync mutations to database.",
           });
         }
-        acceptedCount += 1;
       }
 
       const receipt: SyncBatchReceipt = {
@@ -1001,27 +1172,31 @@ async function startServer() {
         destinationNode: `!health ${countryCode} Regional Sync Gateway`,
       };
 
-      syncReceipts.unshift(receipt);
-      if (syncReceipts.length > MAX_RECEIPTS) {
-        syncReceipts.length = MAX_RECEIPTS;
+      const auditRes = await supabaseUserRest(sbCfg, "/sync_audit_logs", req.supabaseToken!, {
+        method: "POST",
+        body: JSON.stringify({
+          actor_id: actorId,
+          batch_id: batchId,
+          record_count: receipt.recordCount,
+          file_size_bytes: byteSize,
+          sha256_hash: sha256Hash,
+          hash_status: "VERIFIED",
+          destination_node: receipt.destinationNode,
+          transmission_protocol: "HTTPS-TLS1.3-SHA256",
+        }),
+      });
+      if (!auditRes.ok) {
+        console.warn("Sync audit log write failed for batch:", batchId);
       }
 
-      // Mirror batch & audit log into Supabase PostgreSQL when service_role is configured
-      const sbCfg = getSupabaseConfig();
-      if (sbCfg?.serviceRoleKey && acceptedCount > 0) {
-        supabaseAdminRest(sbCfg, "/sync_audit_logs", {
-          method: "POST",
-          body: JSON.stringify({
-            batch_id: batchId,
-            record_count: receipt.recordCount,
-            file_size_bytes: byteSize,
-            sha256_hash: sha256Hash,
-            hash_status: "VERIFIED",
-            destination_node: receipt.destinationNode,
-            transmission_protocol: "HTTPS-TLS1.3-SHA256",
-          }),
-        }).catch(() => {});
-      }
+      await writeServerAuditLog("security_audit_logs", {
+        actor_id: actorId,
+        actor_role: actorRole,
+        event_type: "sync_batch_pushed",
+        resource_type: "sync_mutations",
+        resource_id: batchId,
+        details: { acceptedCount, deduplicatedCount, sha256Hash },
+      });
 
       return res.json({
         ok: true,
@@ -1036,41 +1211,104 @@ async function startServer() {
     }
   });
 
-  // Delta sync pull endpoint
-  app.get("/api/sync/pull", syncLimiter, (req, res) => {
+  // Delta sync pull endpoint (authenticated, RLS-scoped to the caller or Super Admin)
+  app.get("/api/sync/pull", requireSupabaseAuth, syncLimiter, async (req: AuthenticatedSupabaseRequest, res) => {
     const sinceRaw = Number(req.query.since);
-    const since = Number.isFinite(sinceRaw) && sinceRaw >= 0 ? sinceRaw : 0;
-
-    const deltas: StoredSyncEntry[] = [];
-    for (const entry of syncedLedger.values()) {
-      if (entry.serverRevision > since) {
-        deltas.push(entry);
-      }
+    const since = Number.isFinite(sinceRaw) && sinceRaw >= 0 ? Math.floor(sinceRaw) : 0;
+    const sbCfg = getSupabaseConfig();
+    if (!sbCfg) {
+      return res.status(503).json({ ok: false, error: "Sync database is not configured." });
     }
-    deltas.sort((a, b) => a.serverRevision - b.serverRevision);
 
-    res.json({
-      ok: true,
-      revision: syncRevision,
-      since,
-      changes: deltas.slice(0, MAX_SYNC_BATCH),
-      hasMore: deltas.length > MAX_SYNC_BATCH,
-      timestamp: new Date().toISOString(),
-    });
+    try {
+      const isAdmin = req.supabaseProfile!.role === "admin";
+      const scopeFilter = isAdmin
+        ? ""
+        : `&actor_id=eq.${encodeURIComponent(req.supabaseUserId!)}`;
+      const upstream = await supabaseUserRest(
+        sbCfg,
+        `/sync_mutations?server_revision=gt.${encodeURIComponent(String(since))}${scopeFilter}&select=server_revision,mutation_id,entity_type,entity_id,operation,payload,client_updated_at,server_received_at&order=server_revision.asc&limit=${MAX_SYNC_BATCH + 1}`,
+        req.supabaseToken!
+      );
+      if (!upstream.ok) {
+        return res.status(upstream.status).json({
+          ok: false,
+          error: "Unable to read synced records.",
+        });
+      }
+      const rows = (await upstream.json().catch(() => [])) as Array<{
+        server_revision: number;
+        mutation_id: string;
+        entity_type: string;
+        entity_id: string;
+        operation: "upsert" | "delete";
+        payload: unknown;
+        client_updated_at: string;
+        server_received_at: string;
+      }>;
+      const safeRows = Array.isArray(rows) ? rows : [];
+      const hasMore = safeRows.length > MAX_SYNC_BATCH;
+      const sliced = safeRows.slice(0, MAX_SYNC_BATCH);
+      const latestRev = sliced.length ? sliced[sliced.length - 1].server_revision : since;
+
+      return res.json({
+        ok: true,
+        persistenceMode: "supabase-postgresql",
+        revision: latestRev,
+        since,
+        changes: sliced.map((r) => ({
+          mutationId: r.mutation_id,
+          entityType: r.entity_type,
+          entityId: r.entity_id,
+          operation: r.operation,
+          payload: r.payload,
+          clientUpdatedAt: r.client_updated_at,
+          serverRevision: r.server_revision,
+          serverReceivedAt: r.server_received_at,
+        })),
+        hasMore,
+        timestamp: new Date().toISOString(),
+      });
+    } catch (err) {
+      console.error("Supabase sync pull error:", err);
+      return res.status(502).json({ ok: false, error: "Database error reading sync deltas." });
+    }
   });
 
-  // AI Triage API endpoint
-  app.post("/api/ai/triage", aiLimiter, async (req, res) => {
+  // AI Triage API endpoint (authenticated, requires recorded ai_assisted_triage consent, scrubs identifiers)
+  app.post("/api/ai/triage", requireSupabaseAuth, aiLimiter, async (req: AuthenticatedSupabaseRequest, res) => {
     try {
+      const sbCfg = getSupabaseConfig()!;
+      const consentRes = await supabaseUserRest(
+        sbCfg,
+        `/consent_records?user_id=eq.${encodeURIComponent(req.supabaseUserId!)}&category=eq.ai_assisted_triage&granted=eq.true&select=id&limit=1`,
+        req.supabaseToken!
+      );
+      const consentRows = (await consentRes.json().catch(() => [])) as unknown[];
+      if (!consentRes.ok || !Array.isArray(consentRows) || consentRows.length === 0) {
+        return res.status(403).json({
+          success: false,
+          error: "Consent for AI-assisted triage is required before sending symptoms to the AI engine. Enable it in Privacy Centre → Consent Management.",
+        });
+      }
+
       const body = req.body && typeof req.body === "object" ? req.body : {};
-      const symptoms = sanitizeText(body.symptoms, 1500);
+      const symptoms = scrubIdentifiers(sanitizeText(body.symptoms, 1500));
       const duration = sanitizeText(body.duration, 120);
       const severityNum = Math.min(10, Math.max(1, Number(body.severity) || 5));
       const age = sanitizeText(String(body.age ?? "Adult"), 32);
       const sex = sanitizeText(body.sex, 32) || "Unspecified";
-      const relevantHistory = sanitizeText(body.relevantHistory, 600) || "None stated";
+      const relevantHistory = scrubIdentifiers(sanitizeText(body.relevantHistory, 600) || "None stated");
       const vitals = body.vitals && typeof body.vitals === "object" ? body.vitals : null;
       const language = sanitizeText(body.language, 32) || "en";
+
+      await writeServerAuditLog("privacy_audit_logs", {
+        actor_id: req.supabaseUserId,
+        actor_role: req.supabaseProfile!.role,
+        event_type: "ai_triage_requested",
+        resource_type: "ai_triage",
+        details: { severityNum, language, consentVerified: true, deIdentified: true },
+      });
 
       if (!symptoms) {
         return res.status(400).json({ success: false, error: "Symptoms description is required." });
@@ -1080,7 +1318,7 @@ async function startServer() {
       if (ai) {
         try {
           const prompt = `You are the !health Clinical Triage Engine.
-Evaluate the patient's inputs:
+Evaluate the de-identified clinical inputs:
 - Symptoms: ${symptoms}
 - Duration: ${duration || "Not specified"}
 - Severity (1-10): ${severityNum}
@@ -1187,17 +1425,38 @@ Respond in valid JSON format only:
     }
   });
 
-  // AI Navigator Conversation endpoint
-  app.post("/api/ai/chat", aiLimiter, async (req, res) => {
+  // AI Navigator Conversation endpoint (authenticated, requires recorded ai_assisted_triage consent, scrubs identifiers)
+  app.post("/api/ai/chat", requireSupabaseAuth, aiLimiter, async (req: AuthenticatedSupabaseRequest, res) => {
     try {
+      const sbCfg = getSupabaseConfig()!;
+      const consentRes = await supabaseUserRest(
+        sbCfg,
+        `/consent_records?user_id=eq.${encodeURIComponent(req.supabaseUserId!)}&category=eq.ai_assisted_triage&granted=eq.true&select=id&limit=1`,
+        req.supabaseToken!
+      );
+      const consentRows = (await consentRes.json().catch(() => [])) as unknown[];
+      if (!consentRes.ok || !Array.isArray(consentRows) || consentRows.length === 0) {
+        return res.status(403).json({
+          error: "Consent for AI-assisted triage is required. Enable it in Privacy Centre → Consent Management.",
+        });
+      }
+
       const body = req.body && typeof req.body === "object" ? req.body : {};
-      const message = sanitizeText(body.message, 1500);
+      const message = scrubIdentifiers(sanitizeText(body.message, 1500));
       const language = sanitizeText(body.language, 32) || "English";
       const history = Array.isArray(body.history) ? body.history.slice(-8) : [];
 
       if (!message) {
         return res.status(400).json({ error: "Message is required." });
       }
+
+      await writeServerAuditLog("privacy_audit_logs", {
+        actor_id: req.supabaseUserId,
+        actor_role: req.supabaseProfile!.role,
+        event_type: "ai_chat_requested",
+        resource_type: "ai_chat",
+        details: { language, consentVerified: true, deIdentified: true },
+      });
 
       const ai = getAI();
 

@@ -178,76 +178,34 @@ export const ClinicalTerminalView: React.FC<ClinicalTerminalViewProps> = ({
     setSuccessMessage(null);
 
     const status = await checkSupabaseBackendStatus();
-    if (status.supabaseConfigured) {
-      const sbResult = await supabaseSignIn(email, password);
-      if (sbResult.ok && sbResult.user) {
-        triggerVerificationFlow(sbResult.user);
-      } else {
-        setErrorMessage(
-          sbResult.error || 'Email or password not recognized. Please check your credentials and try again.'
-        );
-      }
+    if (!status.supabaseConfigured) {
+      setErrorMessage('The authentication backend is not configured. Please try again later.');
       return;
     }
 
-    const result = authenticateWithCredentials(email, password);
-
-    if (result.success && result.user) {
-      if (result.requiresEmailVerification) {
-        setErrorMessage('Please verify your email address before opening the workspace.');
-        const res = resendVerificationCode(result.user.email);
-        if (res.code) {
-          setSimulatedEmail({
-            type: 'verification',
-            to: result.user.email,
-            code: res.code,
-            title: 'Verify your !health email',
-            body: `Enter code ${res.code} below or use one-click verification to confirm your account.`,
-          });
-        }
-        setEmail(result.user.email);
-        setAuthMode('verify-email');
-        setResendCooldown(30);
-        return;
-      }
-      triggerVerificationFlow(result.user);
+    const sbResult = await supabaseSignIn(email, password);
+    if (sbResult.ok && sbResult.user) {
+      triggerVerificationFlow(sbResult.user);
     } else {
       setErrorMessage(
-        result.error ||
-          'Email or password not recognized. Please check your credentials and try again.'
+        sbResult.error || 'Email or password not recognized. Please check your credentials and try again.'
       );
     }
   };
 
-  // 2. Platform Biometric Sign-In (WebAuthn — Mobile & Tablet Only)
+  // 2. Platform Biometric Sign-In (fail closed until server-side passkey signature verification is enabled)
   const handleBiometricScan = async () => {
     if (!isMobileOrTablet) return;
     setIsScanningBiometric(true);
     setErrorMessage(null);
 
     try {
-      const targetUser =
-        allUsers.find((u) => u.email.toLowerCase() === email.trim().toLowerCase()) ||
-        allUsers[0];
-      if (!targetUser) {
-        setIsScanningBiometric(false);
-        setErrorMessage('No registered account found. Please create an account first.');
-        return;
-      }
-      const result = await requestHighSecurityClinicalBiometricAccess({
-        id: targetUser.id,
-        email: targetUser.email,
-        fullName: targetUser.fullName,
-      });
-
+      const result = await requestHighSecurityClinicalBiometricAccess();
       setIsScanningBiometric(false);
-      if (result.success) {
-        triggerVerificationFlow(targetUser);
-      } else {
-        setErrorMessage(
-          'Biometric verification was cancelled. Sign in with your email and password instead.'
-        );
-      }
+      setErrorMessage(
+        result.diagnosticNotes ||
+          'Passkey sign-in requires enrolled server-side verification. Please sign in with your email and password.'
+      );
     } catch {
       setIsScanningBiometric(false);
       setErrorMessage(
@@ -315,31 +273,17 @@ export const ClinicalTerminalView: React.FC<ClinicalTerminalViewProps> = ({
     }
 
     const status = await checkSupabaseBackendStatus();
-    if (status.supabaseConfigured) {
-      const sbReset = await supabaseRequestPasswordReset(email);
-      if (sbReset.ok) {
-        setSuccessMessage(
-          sbReset.message || 'If an account exists for that email, a password reset link has been sent.'
-        );
-      } else {
-        setErrorMessage(sbReset.error || 'Unable to send password reset email.');
-      }
+    if (!status.supabaseConfigured) {
+      setErrorMessage('The authentication backend is not configured. Please try again later.');
       return;
     }
-
-    const res = requestPasswordReset(email);
-    if (res.success && res.resetCode) {
-      setSimulatedEmail({
-        type: 'reset',
-        to: email,
-        code: res.resetCode,
-        title: '!health password reset code',
-        body: `Use code ${res.resetCode} to set a new password for ${email}.`,
-      });
-      setResetStep(2);
-      setSuccessMessage(`Reset code sent to ${email}. Check the preview card below.`);
+    const sbReset = await supabaseRequestPasswordReset(email);
+    if (sbReset.ok) {
+      setSuccessMessage(
+        sbReset.message || 'If an account exists for that email, a password reset link has been sent.'
+      );
     } else {
-      setErrorMessage(res.error || 'No account found with that email address.');
+      setErrorMessage(sbReset.error || 'Unable to send password reset email.');
     }
   };
 
@@ -755,8 +699,7 @@ export const ClinicalTerminalView: React.FC<ClinicalTerminalViewProps> = ({
                             required
                           />
                           <p className="text-[11px] text-slate-400 text-center">
-                            Use the code shown above, or sandbox code{' '}
-                            <span className="font-mono text-slate-200">742918</span>.
+                            Open the confirmation link sent to your email address to verify your account.
                           </p>
                         </div>
 
@@ -953,28 +896,6 @@ export const ClinicalTerminalView: React.FC<ClinicalTerminalViewProps> = ({
                         transition={{ duration: 0.2, ease: EASE_OUT_EXPO }}
                         className="space-y-4"
                       >
-                        <div className="space-y-1.5">
-                          <label className="text-xs font-medium text-slate-300">
-                            Account selector
-                          </label>
-                          <select
-                            value={email}
-                            onChange={(e) => {
-                              setEmail(e.target.value);
-                              setPassword('HealthPass2026!');
-                              setErrorMessage(null);
-                            }}
-                            className="w-full bg-[#061422] text-slate-200 text-xs py-3 px-4 rounded-2xl focus:outline-none focus:ring-2 focus:ring-[#00A88F]/60 cursor-pointer transition"
-                          >
-                            <option value="">Choose an enrolled role account</option>
-                            {allUsers.map((u) => (
-                              <option key={u.id} value={u.email}>
-                                {u.fullName} ({u.role}) · {u.email}
-                              </option>
-                            ))}
-                          </select>
-                        </div>
-
                         <div className="space-y-1.5">
                           <label className="text-xs font-medium text-slate-300">
                             Email or license ID

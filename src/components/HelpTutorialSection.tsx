@@ -98,11 +98,11 @@ export const HelpTutorialSection: React.FC<HelpTutorialSectionProps> = ({
       category: 'auth',
       question: 'How do I register a new clinical account and verify my email?',
       answer:
-        'To register, click "Sign Up" from the Clinical Terminal or the profile menu. Provide your professional full name, email, password (minimum 8 characters with numbers and symbols), and select your clinical role. Once submitted, a 6-digit verification code is dispatched to your email. You can enter the code on the verification screen or click the instant verification button in the in-app notification to immediately verify your sovereign identity and earn +100 XP.',
+        'To register, click "Sign Up" from the Clinical Terminal or the profile menu. Provide your professional full name, email, password (minimum 12 characters with numbers and symbols), and select your clinical role. Confirm your account via the verification email link sent to your inbox.',
       keyPoints: [
         'Registration is protected against duplicate emails',
-        'Verification codes are 6-digit cryptographic tokens valid for 24 hours',
-        'Verified accounts receive the "Verified Sovereign Identity" clearance badge',
+        'Privileged clinical roles require Super Admin approval',
+        'Verified accounts are authenticated through the backend identity service',
       ],
     },
     {
@@ -110,11 +110,11 @@ export const HelpTutorialSection: React.FC<HelpTutorialSectionProps> = ({
       category: 'auth',
       question: 'What should I do if I forgot my clinical password?',
       answer:
-        'Navigate to the login screen and click "Forgot Password?". Enter the email address registered with your account. A 6-digit password reset code will be generated. Enter the code and set your new password (minimum 8 characters). Once reset, your credential record is updated securely in persistent storage, and you can sign in right away with your new credentials.',
+        'Navigate to the login screen and click "Forgot Password?". Enter the email address registered with your account. A secure password recovery link will be emailed to you so you can set a new password (minimum 12 characters).',
       keyPoints: [
-        'Fast 3-step reset: Request Code → Enter Code & New Password → Confirmation',
-        'Includes live password strength meter to ensure secure passphrases',
-        'Demo reset bypass code 882244 is also supported for rapid evaluation',
+        'Use the emailed recovery link to reset your password securely',
+        'Includes live password strength meter to ensure strong passphrases',
+        'Repeated failed login attempts trigger a temporary cooldown',
       ],
     },
     {

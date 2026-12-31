@@ -26,6 +26,7 @@ import {
 } from 'lucide-react';
 import { AfricanLanguage, CountryConfig, TriageResult } from '../types';
 import { AFRICAN_LANGUAGES } from '../data/mockData';
+import { getSupabaseAccessToken } from '../lib/supabaseApi';
 
 interface AiNavigatorModalProps {
   isOpen: boolean;
@@ -205,10 +206,33 @@ export const AiHealthNavigatorModal: React.FC<AiNavigatorModalProps> = ({
   const executeTriageEvaluation = async () => {
     setStage('evaluating');
 
+    const token = getSupabaseAccessToken();
+    if (!token) {
+      setTriageResult({
+        risk: 'MODERATE',
+        headline: 'SIGN IN REQUIRED FOR AI-ASSISTED TRIAGE',
+        clinicalRationale:
+          'To protect your health privacy, AI-assisted symptom evaluation requires an authenticated session and recorded consent.',
+        recommendedAction:
+          'Sign in to your account and enable AI-assisted triage under Privacy Centre → Consent Management. For urgent symptoms, call emergency services immediately.',
+        actionType: 'CLINIC',
+        questionsToConsider: [
+          'Are you experiencing chest pain, severe shortness of breath, or uncontrolled bleeding?',
+        ],
+        disclaimer:
+          `For emergencies, call ${selectedCountry.emergencyNumber} immediately.`,
+      });
+      setStage('result');
+      return;
+    }
+
     try {
       const response = await fetch('/api/ai/triage', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
         body: JSON.stringify({
           symptoms: `${symptomText}. Difficulty breathing: ${
             hasBreathingDifficulty ? 'Yes' : 'No'
@@ -222,6 +246,27 @@ export const AiHealthNavigatorModal: React.FC<AiNavigatorModalProps> = ({
           language: selectedLanguage,
         }),
       });
+
+      if (response.status === 403) {
+        const errData = await response.json().catch(() => ({}));
+        setTriageResult({
+          risk: 'MODERATE',
+          headline: 'AI TRIAGE CONSENT REQUIRED',
+          clinicalRationale:
+            errData?.error ||
+            'Your consent for AI-assisted triage is not currently enabled, so your symptoms were not sent to the AI engine.',
+          recommendedAction:
+            'Open Privacy Centre → Consent Management to opt in to AI-assisted triage, or consult a clinician directly.',
+          actionType: 'CLINIC',
+          questionsToConsider: [
+            'Would you prefer to speak directly with a clinician without AI processing?',
+          ],
+          disclaimer:
+            `No health details were transmitted. For emergencies, call ${selectedCountry.emergencyNumber}.`,
+        });
+        setStage('result');
+        return;
+      }
 
       if (response.ok) {
         const data = await response.json();

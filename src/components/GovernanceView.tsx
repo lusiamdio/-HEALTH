@@ -53,6 +53,14 @@ import {
 import { UserAccount } from '../data/userProfileStore';
 import { SYSTEM_ROLE_DEFINITIONS } from '../data/roleDefinitions';
 import { getSharedEvents, ClinicalSharedEvent, sendSharedEvent } from '../data/realTimeClinicalExchange';
+import {
+  getSupabaseAccessToken,
+  supabaseAdminListProfiles,
+  supabaseAdminSetUserRole,
+  supabaseDecideRoleRequest,
+  supabaseListRoleRequests,
+  type SupabaseRoleRequestRow,
+} from '../lib/supabaseApi';
 
 interface GovernanceViewProps {
   currentRole: UserRole;
@@ -129,6 +137,64 @@ export const GovernanceView: React.FC<GovernanceViewProps> = ({
   const [selectedRoleFilter, setSelectedRoleFilter] = useState<'all' | UserRole>('all');
   const [isAddingUser, setIsAddingUser] = useState(false);
   const [userToDelete, setUserToDelete] = useState<UserAccount | null>(null);
+  const [liveProfiles, setLiveProfiles] = useState<UserAccount[] | null>(null);
+  const [roleRequests, setRoleRequests] = useState<SupabaseRoleRequestRow[]>([]);
+  const [processingRequestId, setProcessingRequestId] = useState<string | null>(null);
+  const hasSupabaseSession = Boolean(getSupabaseAccessToken());
+
+  const refreshAdminSupabaseData = async () => {
+    if (!isAdmin || !getSupabaseAccessToken()) return;
+    const [profiles, reqs] = await Promise.all([
+      supabaseAdminListProfiles(),
+      supabaseListRoleRequests(),
+    ]);
+    if (profiles.length > 0) setLiveProfiles(profiles);
+    setRoleRequests(reqs as SupabaseRoleRequestRow[]);
+  };
+
+  useEffect(() => {
+    if (!isAdmin || !getSupabaseAccessToken()) return;
+    void refreshAdminSupabaseData();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isAdmin]);
+
+  const effectiveUsers = liveProfiles && liveProfiles.length > 0 ? liveProfiles : allUsers;
+
+  const handleRoleRequestDecision = async (
+    requestId: string,
+    decision: 'approved' | 'rejected'
+  ) => {
+    setProcessingRequestId(requestId);
+    const ok = await supabaseDecideRoleRequest(
+      requestId,
+      decision,
+      decision === 'approved' ? 'Approved by Super Admin' : 'Declined by Super Admin'
+    );
+    setProcessingRequestId(null);
+    if (ok) {
+      setActionToast(`Role request ${decision}.`);
+      await refreshAdminSupabaseData();
+    } else {
+      setActionToast('Unable to process role request. Please try again.');
+    }
+    setTimeout(() => setActionToast(null), 4000);
+  };
+
+  const handleChangeUserRole = async (user: UserAccount, nextRole: UserRole) => {
+    if (!isAdmin || user.role === nextRole) return;
+    if (getSupabaseAccessToken()) {
+      const ok = await supabaseAdminSetUserRole(user.id, nextRole, 'Changed in Role Administration');
+      if (!ok) {
+        setActionToast(`Failed to update role for ${user.fullName}.`);
+        setTimeout(() => setActionToast(null), 4000);
+        return;
+      }
+      await refreshAdminSupabaseData();
+    }
+    onUpdateUser({ ...user, role: nextRole });
+    setActionToast(`Updated ${user.fullName} role to ${nextRole.toUpperCase()}.`);
+    setTimeout(() => setActionToast(null), 3500);
+  };
 
   // New User Form State
   const [newFullName, setNewFullName] = useState('');
@@ -457,7 +523,7 @@ export const GovernanceView: React.FC<GovernanceViewProps> = ({
               <Users className="w-3.5 h-3.5 text-purple-400" />
               <span>Role Management</span>
               <span className="text-[10px] bg-purple-950 text-purple-300 px-1.5 py-0.2 rounded-full font-mono">
-                {allUsers.length}
+                {effectiveUsers.length}
               </span>
             </button>
 
@@ -760,9 +826,70 @@ export const GovernanceView: React.FC<GovernanceViewProps> = ({
               </div>
             </div>
 
+            {/* Pending Role Approval Requests from Supabase */}
+            {hasSupabaseSession && roleRequests.some((r) => r.status === 'pending') && (
+              <div className="bg-amber-50/70 rounded-2xl p-5 space-y-3 border border-amber-200/80">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <h4 className="font-extrabold text-sm text-slate-900 font-['Manrope']">
+                      Pending Role Approval Requests
+                    </h4>
+                    <p className="text-[11px] text-slate-600">
+                      Users who requested elevated clinical, lab, pharmacy, or research access during sign-up.
+                    </p>
+                  </div>
+                  <span className="text-[11px] font-bold text-amber-800">
+                    {roleRequests.filter((r) => r.status === 'pending').length} pending
+                  </span>
+                </div>
+                <div className="space-y-2">
+                  {roleRequests
+                    .filter((r) => r.status === 'pending')
+                    .map((req) => {
+                      const requester = effectiveUsers.find((u) => u.id === req.user_id);
+                      return (
+                        <div
+                          key={req.id}
+                          className="bg-white rounded-xl p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs"
+                        >
+                          <div className="space-y-0.5">
+                            <p className="font-bold text-slate-900">
+                              {requester?.fullName || req.user_id} →{' '}
+                              <span className="uppercase text-purple-700">{req.requested_role}</span>
+                            </p>
+                            <p className="text-[11px] text-slate-500">
+                              {req.institution_name || 'No facility supplied'}
+                              {req.license_or_id ? ` · License: ${req.license_or_id}` : ''}
+                            </p>
+                          </div>
+                          <div className="flex items-center gap-2">
+                            <button
+                              type="button"
+                              disabled={processingRequestId === req.id}
+                              onClick={() => handleRoleRequestDecision(req.id, 'approved')}
+                              className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white font-bold text-[11px] transition cursor-pointer"
+                            >
+                              Approve
+                            </button>
+                            <button
+                              type="button"
+                              disabled={processingRequestId === req.id}
+                              onClick={() => handleRoleRequestDecision(req.id, 'rejected')}
+                              className="px-3 py-1.5 rounded-lg bg-slate-200 hover:bg-rose-100 hover:text-rose-700 disabled:opacity-50 text-slate-700 font-bold text-[11px] transition cursor-pointer"
+                            >
+                              Reject
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })}
+                </div>
+              </div>
+            )}
+
             {/* Registered Users Table / Cards */}
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-              {allUsers
+              {effectiveUsers
                 .filter((u) => {
                   const matchSearch =
                     u.fullName.toLowerCase().includes(userSearchTerm.toLowerCase()) ||
@@ -814,24 +941,43 @@ export const GovernanceView: React.FC<GovernanceViewProps> = ({
                         </div>
                       </div>
 
-                      <div className="pt-2 border-t border-slate-200 flex items-center justify-between gap-2">
-                        <button
-                          type="button"
-                          onClick={() => handleToggleUserStatus(u)}
-                          className="px-2.5 py-1 rounded-lg text-[10px] font-bold bg-slate-200 hover:bg-slate-300 text-slate-800 transition cursor-pointer"
-                          title="Toggle offline-first mode profile"
-                        >
-                          Mode: {u.settings.offlineFirstMode ? 'Offline-First' : 'Cloud Direct'}
-                        </button>
+                      <div className="pt-2 border-t border-slate-200 space-y-2">
+                        <div className="flex items-center gap-2">
+                          <label className="text-[10px] font-semibold text-slate-500">Role:</label>
+                          <select
+                            value={u.role}
+                            onChange={(e) => void handleChangeUserRole(u, e.target.value as UserRole)}
+                            className="flex-1 px-2 py-1 rounded-lg bg-white border border-slate-200 text-[10px] font-bold text-slate-800 capitalize"
+                          >
+                            <option value="patient">patient</option>
+                            <option value="chw">chw</option>
+                            <option value="doctor">doctor</option>
+                            <option value="pharmacist">pharmacist</option>
+                            <option value="lab">lab</option>
+                            <option value="government">government</option>
+                            <option value="researcher">researcher</option>
+                            <option value="admin">admin</option>
+                          </select>
+                        </div>
+                        <div className="flex items-center justify-between gap-2">
+                          <button
+                            type="button"
+                            onClick={() => handleToggleUserStatus(u)}
+                            className="px-2.5 py-1 rounded-lg text-[10px] font-bold bg-slate-200 hover:bg-slate-300 text-slate-800 transition cursor-pointer"
+                            title="Toggle offline-first mode profile"
+                          >
+                            Mode: {u.settings.offlineFirstMode ? 'Offline-First' : 'Cloud Direct'}
+                          </button>
 
-                        <button
-                          type="button"
-                          onClick={() => setUserToDelete(u)}
-                          className="p-1.5 rounded-lg text-rose-500 hover:text-rose-700 hover:bg-rose-50 transition cursor-pointer"
-                          title="Revoke clearance and delete account"
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </button>
+                          <button
+                            type="button"
+                            onClick={() => setUserToDelete(u)}
+                            className="p-1.5 rounded-lg text-rose-500 hover:text-rose-700 hover:bg-rose-50 transition cursor-pointer"
+                            title="Revoke clearance and delete account"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        </div>
                       </div>
                     </div>
                   );

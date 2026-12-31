@@ -32,8 +32,13 @@ import {
 } from '../../data/privacyFrameworkData';
 import { useIsMobileOrTablet } from '../../utils/device';
 import {
+  getSupabaseAccessToken,
+  supabaseListConsents,
+  supabaseListProviders,
+  supabaseListDsr,
   supabaseSaveConsent,
   supabaseAddAuthorizedProvider,
+  supabaseRemoveAuthorizedProvider,
   supabaseSubmitDsr,
 } from '../../lib/supabaseApi';
 
@@ -88,7 +93,91 @@ export const ConsentManagementEngine: React.FC<ConsentManagementEngineProps> = (
     setConsents(loadUserConsents(userId));
     setRequests(loadPrivacyRequests());
     setProviders(loadAuthorizedProviders(userId));
-  }, [userId]);
+
+    if (!getSupabaseAccessToken()) return;
+    let active = true;
+
+    const sbToLocalCategory: Record<string, string> = {
+      clinical_care: 'core_clinical_care',
+      provider_data_sharing: 'provider_sharing',
+      ai_assisted_triage: 'ai_navigation',
+      anonymized_research: 'research_pseudonymized',
+      biometric_authentication: 'mobile_biometrics',
+      public_health_surveillance: 'chw_location',
+      analytics_cookies: 'optional_diagnostics',
+    };
+
+    void Promise.all([
+      supabaseListConsents(),
+      supabaseListProviders(),
+      supabaseListDsr(),
+    ]).then(([sbConsents, sbProviders, sbDsrs]) => {
+      if (!active) return;
+      if (sbConsents.length > 0) {
+        setConsents((prev) =>
+          prev.map((item) => {
+            const matched = sbConsents.find((r) => sbToLocalCategory[r.category] === item.categoryId);
+            return matched
+              ? {
+                  ...item,
+                  granted: matched.granted,
+                  updatedAt: matched.updated_at,
+                  policyVersion: matched.policy_version,
+                }
+              : item;
+          })
+        );
+      }
+      if (sbProviders.length > 0) {
+        setProviders(
+          sbProviders.map((p) => ({
+            id: p.id,
+            name: p.provider_name,
+            scope: p.scope_summary,
+            active: p.access_granted,
+            updatedAt: p.created_at,
+          }))
+        );
+      }
+      if (sbDsrs.length > 0) {
+        const statusMap: Record<string, PrivacyRequestStatus> = {
+          received: 'submitted',
+          identity_verification: 'awaiting_verification',
+          in_review: 'in_review',
+          fulfilled: 'completed',
+          rejected: 'declined_legal_hold',
+        };
+        const typeMap: Record<string, PrivacyRequestType> = {
+          access: 'access',
+          correction: 'correction',
+          deletion: 'deletion',
+          objection: 'objection',
+          portability: 'access',
+          consent_withdrawal: 'objection',
+          complaint: 'complaint',
+        };
+        setRequests(
+          sbDsrs.map((d) => ({
+            id: d.id,
+            userId: d.requester_id,
+            requesterName: userName,
+            requesterEmail: userEmail,
+            type: typeMap[d.request_type] || 'access',
+            description: d.details,
+            status: statusMap[d.status] || 'submitted',
+            submittedAt: d.created_at,
+            updatedAt: d.updated_at,
+            assignedTo: 'Privacy Office',
+            resolutionNote: d.resolution_notes || undefined,
+          }))
+        );
+      }
+    });
+
+    return () => {
+      active = false;
+    };
+  }, [userId, userName, userEmail]);
 
   const showToast = (msg: string) => {
     setToast(msg);
@@ -168,6 +257,9 @@ export const ConsentManagementEngine: React.FC<ConsentManagementEngineProps> = (
   const handleRemoveProvider = (providerId: string) => {
     if (!isAuthenticated) return;
     setProviders(removeAuthorizedProvider(userId, userName, userRole, providerId));
+    if (getSupabaseAccessToken()) {
+      void supabaseRemoveAuthorizedProvider(providerId);
+    }
     setAuditTick((t) => t + 1);
     showToast('Removed authorized care recipient.');
   };

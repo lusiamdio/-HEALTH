@@ -340,7 +340,14 @@ export const PatientDashboard: React.FC<PatientDashboardProps> = ({
       });
 
       setBiometricVerificationData(result);
-      setBiometricScanStatus('verified');
+      if (result.success) {
+        setBiometricScanStatus('verified');
+      } else {
+        setBiometricScanStatus('failed');
+        setBiometricError(
+          result.diagnosticNotes || 'Biometric verification is not yet enabled on the server.'
+        );
+      }
     } catch (err: any) {
       console.error('[Biometric Authorization Exception]', err);
       setBiometricScanStatus('failed');

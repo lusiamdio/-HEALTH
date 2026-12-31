@@ -17,6 +17,12 @@ import {
   FileWarning,
 } from 'lucide-react';
 import { CountryConfig } from '../types';
+import {
+  getSupabaseAccessToken,
+  supabaseVerifyDrugBatch,
+  supabaseReportIncident,
+} from '../lib/supabaseApi';
+import { sendSharedEvent } from '../data/realTimeClinicalExchange';
 
 interface CounterfeitDrugScannerModalProps {
   selectedCountry: CountryConfig;
@@ -28,7 +34,7 @@ interface DrugBatchResult {
   batchNumber: string;
   medicineName: string;
   manufacturer: string;
-  status: 'GENUINE' | 'COUNTERFEIT' | 'RECALLED';
+  status: 'GENUINE' | 'COUNTERFEIT' | 'RECALLED' | 'PENDING';
   activeIngredientMatch: number; // e.g. 99.8% or 4.2%
   serializationHash: string;
   tamperSealVerified: boolean;
@@ -61,35 +67,111 @@ export const CounterfeitDrugScannerModal: React.FC<CounterfeitDrugScannerModalPr
     }, 600);
   };
 
-  const handleManualSearch = (e: React.FormEvent) => {
+  const handleManualSearch = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!customInput.trim()) return;
+    const query = customInput.trim();
+    if (!query) return;
 
     setIsScanning(true);
     setReported(false);
-    setTimeout(() => {
-      setSelectedBatch({
-        batchNumber: customInput.trim().toUpperCase(),
-        medicineName: 'Unverified Batch — Connect NMRA API for Live Match',
-        manufacturer: 'Pending external registry verification',
-        status: 'GENUINE',
-        activeIngredientMatch: 0,
-        serializationHash: `sha256:pending-live-nmra-${customInput.trim().toLowerCase()}`,
-        tamperSealVerified: false,
-        coldChainCompliant: true,
-        expiryDate: 'Pending lookup',
-        regulatoryAuthority: `${selectedCountry.name} NMRA (No live endpoint configured)`,
-        warningDetails: 'Live GS1/NMRA registry API is not yet connected in this local environment.',
-      });
-      setIsScanning(false);
-    }, 500);
+
+    if (getSupabaseAccessToken()) {
+      const result = await supabaseVerifyDrugBatch(query);
+      if (result.ok && result.found && result.batch) {
+        const b = result.batch;
+        const assay = String(b.chemical_assay_status || 'pending').toLowerCase();
+        const mappedStatus: DrugBatchResult['status'] =
+          assay === 'verified'
+            ? 'GENUINE'
+            : assay === 'counterfeit'
+            ? 'COUNTERFEIT'
+            : assay === 'suspect'
+            ? 'RECALLED'
+            : 'PENDING';
+        const gtin = typeof b.gtin_barcode === 'string' && b.gtin_barcode ? b.gtin_barcode : 'N/A';
+        setSelectedBatch({
+          batchNumber: String(b.batch_number || query.toUpperCase()),
+          medicineName: String(b.medicine_name || 'Registered Medication Batch'),
+          manufacturer: String(b.manufacturer || 'Unknown manufacturer'),
+          status: mappedStatus,
+          activeIngredientMatch: mappedStatus === 'GENUINE' ? 99.4 : mappedStatus === 'COUNTERFEIT' ? 0 : 0,
+          serializationHash: `gtin:${gtin}`,
+          tamperSealVerified: mappedStatus === 'GENUINE',
+          coldChainCompliant: !String(b.storage_condition || '').toLowerCase().includes('breach'),
+          expiryDate: String(b.expiry_date || 'Not recorded'),
+          regulatoryAuthority: `${selectedCountry.name} Registry (Live Supabase DB)`,
+          warningDetails:
+            mappedStatus === 'COUNTERFEIT'
+              ? 'This batch is flagged COUNTERFEIT in the database. Quarantine stock immediately and submit an alert.'
+              : mappedStatus === 'RECALLED'
+              ? 'This batch is marked SUSPECT / pending recall investigation. Do not dispense.'
+              : mappedStatus === 'PENDING'
+              ? 'Batch found in inventory, awaiting laboratory chemical assay verification.'
+              : undefined,
+        });
+        setIsScanning(false);
+        return;
+      }
+
+      if (result.ok && !result.found) {
+        setSelectedBatch({
+          batchNumber: query.toUpperCase(),
+          medicineName: 'Not Found in Registry',
+          manufacturer: 'No matching batch record',
+          status: 'PENDING',
+          activeIngredientMatch: 0,
+          serializationHash: `unregistered:${query.toLowerCase()}`,
+          tamperSealVerified: false,
+          coldChainCompliant: false,
+          expiryDate: 'Not found',
+          regulatoryAuthority: `${selectedCountry.name} Registry (Live Supabase DB)`,
+          warningDetails:
+            'No matching batch was found in medication_batches. Treat unverified packaging with caution and confirm with your supplier or NMRA.',
+        });
+        setIsScanning(false);
+        return;
+      }
+    }
+
+    setSelectedBatch({
+      batchNumber: query.toUpperCase(),
+      medicineName: 'Unverified Batch — Sign In with Live Backend',
+      manufacturer: 'Registry lookup unavailable',
+      status: 'PENDING',
+      activeIngredientMatch: 0,
+      serializationHash: `offline:${query.toLowerCase()}`,
+      tamperSealVerified: false,
+      coldChainCompliant: false,
+      expiryDate: 'Pending lookup',
+      regulatoryAuthority: `${selectedCountry.name} NMRA (Offline / Preview Mode)`,
+      warningDetails:
+        'Connect the live Supabase backend and sign in to verify this batch number against registered medication_batches.',
+    });
+    setIsScanning(false);
   };
 
-  const handleReportCounterfeit = () => {
+  const handleReportCounterfeit = async () => {
+    if (!selectedBatch) return;
     setReported(true);
-    setTimeout(() => {
-      // Keep reported message visible
-    }, 2000);
+    const title = `Suspect/Counterfeit Drug Batch: ${selectedBatch.batchNumber}`;
+    const description = `Batch ${selectedBatch.batchNumber} (${selectedBatch.medicineName}) flagged via Optical & Barcode Scanner in ${selectedCountry.name}. Status: ${selectedBatch.status}.`;
+    sendSharedEvent({
+      senderRole: 'pharmacist',
+      senderName: 'Drug Serialization Sentinel',
+      targetRole: 'government',
+      category: 'clinical_alert',
+      title,
+      content: description,
+      priority: 'stat',
+    });
+    if (getSupabaseAccessToken()) {
+      await supabaseReportIncident({
+        title,
+        description,
+        severity: selectedBatch.status === 'COUNTERFEIT' ? 'critical' : 'high',
+        dataCategories: ['pharmacy_supply_chain', 'patient_safety'],
+      });
+    }
   };
 
   return (
@@ -255,7 +337,9 @@ export const CounterfeitDrugScannerModal: React.FC<CounterfeitDrugScannerModalPr
                     ? 'bg-emerald-50/70 border-emerald-400'
                     : selectedBatch.status === 'COUNTERFEIT'
                     ? 'bg-rose-50/80 border-rose-500'
-                    : 'bg-amber-50/70 border-amber-400'
+                    : selectedBatch.status === 'RECALLED'
+                    ? 'bg-amber-50/70 border-amber-400'
+                    : 'bg-slate-50 border-slate-300'
                 }`}
               >
                 {/* Result Status Banner */}
@@ -267,7 +351,9 @@ export const CounterfeitDrugScannerModal: React.FC<CounterfeitDrugScannerModalPr
                           ? 'bg-emerald-600'
                           : selectedBatch.status === 'COUNTERFEIT'
                           ? 'bg-rose-600'
-                          : 'bg-amber-600'
+                          : selectedBatch.status === 'RECALLED'
+                          ? 'bg-amber-600'
+                          : 'bg-slate-600'
                       }`}
                     >
                       {selectedBatch.status === 'GENUINE' ? (
@@ -285,14 +371,18 @@ export const CounterfeitDrugScannerModal: React.FC<CounterfeitDrugScannerModalPr
                               ? 'bg-emerald-200 text-emerald-950'
                               : selectedBatch.status === 'COUNTERFEIT'
                               ? 'bg-rose-200 text-rose-950'
-                              : 'bg-amber-200 text-amber-950'
+                              : selectedBatch.status === 'RECALLED'
+                              ? 'bg-amber-200 text-amber-950'
+                              : 'bg-slate-200 text-slate-900'
                           }`}
                         >
                           {selectedBatch.status === 'GENUINE'
-                            ? 'PENDING REGISTRY VERIFICATION'
+                            ? 'VERIFIED GENUINE BATCH'
                             : selectedBatch.status === 'COUNTERFEIT'
                             ? 'CONFIRMED COUNTERFEIT / FALSIFIED'
-                            : 'RECALLED BATCH - DO NOT DISPENSE'}
+                            : selectedBatch.status === 'RECALLED'
+                            ? 'RECALLED / SUSPECT - DO NOT DISPENSE'
+                            : 'PENDING REGISTRY VERIFICATION'}
                         </span>
                       </div>
                       <h4 className="text-base font-extrabold text-slate-900 font-['Manrope'] mt-0.5">

@@ -214,7 +214,7 @@ export const SignUpPanel: React.FC<SignUpPanelProps> = ({
 
   const getPasswordStrength = (pwd: string) => {
     let score = 0;
-    if (pwd.length >= 8) score += 1;
+    if (pwd.length >= 12) score += 1;
     if (/[A-Z]/.test(pwd) && /[a-z]/.test(pwd)) score += 1;
     if (/\d/.test(pwd)) score += 1;
     if (/[^A-Za-z0-9]/.test(pwd)) score += 1;
@@ -264,8 +264,8 @@ export const SignUpPanel: React.FC<SignUpPanelProps> = ({
 
   const validateStep3 = (): { valid: boolean; errors: Record<string, string> } => {
     const errors: Record<string, string> = {};
-    if (password.length < 8) {
-      errors.password = 'Password must be at least 8 characters long.';
+    if (password.length < 12) {
+      errors.password = 'Password must be at least 12 characters long.';
     } else if (passwordScore < 2) {
       errors.password = 'Include letters and numbers (or mixed case) for stronger security.';
     }
@@ -285,7 +285,7 @@ export const SignUpPanel: React.FC<SignUpPanelProps> = ({
     (!selectedOption?.requiresFacility || facility.trim().length >= 2) &&
     (!selectedOption?.requiresLicense || licenseNumber.trim().length >= 3);
   const isStep3Complete =
-    password.length >= 8 && passwordScore >= 2 && confirmPassword === password;
+    password.length >= 12 && passwordScore >= 2 && confirmPassword === password;
 
   const canAdvanceCurrentStep =
     currentStep === 1 ? isStep1Complete : currentStep === 2 ? isStep2Complete : isStep3Complete;
@@ -433,39 +433,10 @@ export const SignUpPanel: React.FC<SignUpPanelProps> = ({
       return;
     }
 
-    const result = registerUser({
-      fullName: fullName.trim(),
-      email: email.trim(),
-      password,
-      role: selectedRole,
-      countryCode: countryObj.code,
-      countryName: countryObj.name,
-      healthFacility: resolvedFacility,
-      nationalHealthIdOrLicense: licenseNumber.trim() || undefined,
-      language,
-      offlineFirstMode: offlineSyncEnabled,
-    });
-
-    if (!result.success || !result.user) {
-      setIsSubmitting(false);
-      setFormError(result.error || 'Unable to register account. Please review your details.');
-      return;
-    }
-
-    const createdUser: UserAccount = {
-      ...result.user,
-      settings: {
-        ...result.user.settings,
-        biometricGateRequired: isMobileOrTablet ? biometricEnabled : false,
-      },
-    };
-
-    setCompletedSteps((prev) => new Set(prev).add(3));
-    setShowCelebration(true);
-    setTimeout(() => {
-      onRegisterSuccess(createdUser, result.verificationCode);
-      onClose?.();
-    }, 1050);
+    setIsSubmitting(false);
+    setFormError(
+      'Registration requires the live authentication backend. Please try again once the service is connected.'
+    );
   };
 
   return (

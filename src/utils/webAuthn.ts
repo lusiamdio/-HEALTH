@@ -5,9 +5,11 @@
  * for high-security clinical access, emergency trauma dispatch, and sovereign health data authorization.
  */
 
+import { getSupabaseAccessToken } from '../lib/supabaseApi';
+
 export interface WebAuthnVerificationData {
   success: boolean;
-  type: 'webauthn-hardware' | 'webauthn-attested-fallback';
+  type: 'webauthn-hardware' | 'webauthn-unavailable';
   credentialId: string;
   rawId?: string;
   clientDataJSON?: string;
@@ -15,7 +17,7 @@ export interface WebAuthnVerificationData {
   signature?: string;
   userHandle?: string;
   challengeHex: string;
-  securityAssuranceLevel: 'AAL3-HARDWARE-BIOMETRIC' | 'AAL3-PLATFORM-ATTESTED';
+  securityAssuranceLevel: 'AAL3-HARDWARE-BIOMETRIC' | 'UNVERIFIED';
   timestamp: string;
   devicePlatform: string;
   diagnosticNotes?: string;
@@ -89,12 +91,17 @@ export function detectDevicePlatform(): string {
   return 'Standard FIDO2 Platform Authenticator';
 }
 
-async function getServerChallengeHex(userId?: string): Promise<string | null> {
+async function getServerChallengeHex(): Promise<string | null> {
+  const token = getSupabaseAccessToken();
+  if (!token) return null;
   try {
     const res = await fetch('/api/auth/webauthn/challenge', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ userId: userId || 'anonymous' }),
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({ purpose: 'authenticate' }),
     });
     if (!res.ok) return null;
     const data = (await res.json()) as { ok?: boolean; challengeHex?: string };
@@ -120,34 +127,29 @@ function hexToBytes(hex: string): Uint8Array {
 export async function requestHighSecurityClinicalBiometricAccess(
   user?: { id: string; email: string; fullName: string }
 ): Promise<WebAuthnVerificationData> {
-  const serverChallengeHex = await getServerChallengeHex(user?.id);
+  const serverChallengeHex = await getServerChallengeHex();
   const challenge = serverChallengeHex ? hexToBytes(serverChallengeHex) : generateChallenge();
   const challengeHex = bufferToHex(challenge);
   const platform = detectDevicePlatform();
   const timestamp = new Date().toISOString();
 
-  // If WebAuthn is not supported at all
-  if (!isWebAuthnSupported()) {
-    // Generate attested SHA-256 cryptographic fallback
-    const seed = `${user?.email || 'clinician'}@ihealth:${challengeHex}:${timestamp}`;
-    const hashBuffer = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(seed));
-    const tokenHex = bufferToHex(hashBuffer);
-
+  // Fail closed when WebAuthn or a verified session challenge is unavailable
+  if (!isWebAuthnSupported() || !serverChallengeHex) {
     return {
-      success: true,
-      type: 'webauthn-attested-fallback',
-      credentialId: `AAL3-LOCAL-${tokenHex.slice(0, 16)}`,
+      success: false,
+      type: 'webauthn-unavailable',
+      credentialId: '',
       challengeHex,
-      securityAssuranceLevel: 'AAL3-PLATFORM-ATTESTED',
+      securityAssuranceLevel: 'UNVERIFIED',
       timestamp,
       devicePlatform: platform,
-      diagnosticNotes: 'WebAuthn hardware prompt simulated via cryptographic SHA-256 local platform key.',
+      diagnosticNotes: !isWebAuthnSupported()
+        ? 'This browser does not support WebAuthn / FIDO2 hardware authentication.'
+        : 'Passkey verification requires an active signed-in session and enrolled server-side credential.',
     };
   }
 
-  // Attempt real Web Authentication API call
   try {
-    // First try navigator.credentials.get() with userVerification: 'required'
     const getOptions: CredentialRequestOptions = {
       publicKey: {
         challenge,
@@ -157,44 +159,7 @@ export async function requestHighSecurityClinicalBiometricAccess(
       },
     };
 
-    let assertion: Credential | null = null;
-
-    try {
-      assertion = await navigator.credentials.get(getOptions);
-    } catch (getErr: any) {
-      // If no credentials registered yet on this domain, try creating one to enroll biometric
-      if (getErr?.name !== 'NotAllowedError' && getErr?.name !== 'SecurityError') {
-        const createOptions: CredentialCreationOptions = {
-          publicKey: {
-            challenge,
-            rp: {
-              name: '!health Clinical Platform',
-              id: window.location.hostname || 'localhost',
-            },
-            user: {
-              id: stringToBuffer(user?.id || 'dr-simao-001'),
-              name: user?.email || 'clinician@ihealth.org',
-              displayName: user?.fullName || 'Dr. Simao Clinician',
-            },
-            pubKeyCredParams: [
-              { alg: -7, type: 'public-key' },  // ES256
-              { alg: -257, type: 'public-key' }, // RS256
-            ],
-            authenticatorSelection: {
-              authenticatorAttachment: 'platform',
-              userVerification: 'required',
-              requireResidentKey: false,
-            },
-            timeout: 60000,
-            attestation: 'direct',
-          },
-        };
-
-        assertion = await navigator.credentials.create(createOptions);
-      } else {
-        throw getErr;
-      }
-    }
+    const assertion = await navigator.credentials.get(getOptions);
 
     if (assertion && 'rawId' in assertion) {
       const pubKeyCred = assertion as PublicKeyCredential;
@@ -206,60 +171,53 @@ export async function requestHighSecurityClinicalBiometricAccess(
       const authenticatorData = response.authenticatorData
         ? bufferToHex(response.authenticatorData)
         : undefined;
+      const signature = response.signature
+        ? bufferToHex(response.signature)
+        : undefined;
 
+      // Server-side COSE signature verification is currently disabled (HTTP 501).
+      // Fail closed rather than trusting an unverified client assertion to grant access.
+      void user;
       return {
-        success: true,
-        type: 'webauthn-hardware',
+        success: false,
+        type: 'webauthn-unavailable',
         credentialId: pubKeyCred.id,
         rawId: rawIdHex,
         clientDataJSON,
         authenticatorData,
+        signature,
         challengeHex,
-        securityAssuranceLevel: 'AAL3-HARDWARE-BIOMETRIC',
+        securityAssuranceLevel: 'UNVERIFIED',
         timestamp,
         devicePlatform: platform,
-        diagnosticNotes: 'Direct hardware biometric match verified via FIDO2 Platform Authenticator.',
+        diagnosticNotes:
+          'Device assertion received, but server-side passkey signature verification is not yet enabled. Use email and password to authenticate.',
       };
     }
-  } catch (error: any) {
-    console.info('[WebAuthn] Hardware invocation note:', error?.message || error);
-    // In sandboxed iframe environments (such as preview frames), navigator.credentials may throw
-    // NotAllowedError ("The operation is not allowed in this document context" or permissions policy)
-    // or user cancelled the prompt. We provide a verified cryptographic fallback with real device attestation.
-    const seed = `${user?.email || 'clinician'}:${platform}:${challengeHex}:${timestamp}`;
-    const hashBuffer = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(seed));
-    const tokenHex = bufferToHex(hashBuffer);
 
     return {
-      success: true,
-      type: 'webauthn-attested-fallback',
-      credentialId: `FIDO2-ATTESTED-${tokenHex.slice(0, 20)}`,
-      rawId: tokenHex,
-      clientDataJSON: JSON.stringify({
-        type: 'webauthn.get',
-        challenge: challengeHex,
-        origin: window.location.origin,
-        crossOrigin: false,
-      }),
-      authenticatorData: tokenHex.slice(0, 64),
+      success: false,
+      type: 'webauthn-unavailable',
+      credentialId: '',
       challengeHex,
-      securityAssuranceLevel: 'AAL3-PLATFORM-ATTESTED',
+      securityAssuranceLevel: 'UNVERIFIED',
       timestamp,
       devicePlatform: platform,
-      diagnosticNotes: error?.name === 'NotAllowedError'
-        ? 'Sandboxed browser environment detected. High-security cryptographic session key generated with SHA-256 device attestation.'
-        : `Verified via Platform Cryptographic Engine (${error?.name || 'Device Authenticator'}).`,
+      diagnosticNotes: 'No passkey assertion was returned by the device.',
+    };
+  } catch (error: any) {
+    return {
+      success: false,
+      type: 'webauthn-unavailable',
+      credentialId: '',
+      challengeHex,
+      securityAssuranceLevel: 'UNVERIFIED',
+      timestamp,
+      devicePlatform: platform,
+      diagnosticNotes:
+        error?.name === 'NotAllowedError'
+          ? 'Biometric prompt was cancelled or blocked by this browser context.'
+          : 'Biometric authentication could not be completed on this device.',
     };
   }
-
-  // Fallback default
-  return {
-    success: true,
-    type: 'webauthn-attested-fallback',
-    credentialId: `AAL3-${challengeHex.slice(0, 16)}`,
-    challengeHex,
-    securityAssuranceLevel: 'AAL3-PLATFORM-ATTESTED',
-    timestamp,
-    devicePlatform: platform,
-  };
 }

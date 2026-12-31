@@ -61,9 +61,16 @@ import {
 } from './utils/rbac';
 import {
   supabaseSignOut,
+  supabaseRefreshSession,
   supabaseUpdateProfile,
+  supabaseBootstrapWorkspace,
   getSupabaseAccessToken,
 } from './lib/supabaseApi';
+import {
+  saveSharedEvents,
+  mapDbPriorityToUi,
+  type ClinicalSharedEvent,
+} from './data/realTimeClinicalExchange';
 
 // Lazy-loaded workspaces & heavy modals for faster mobile / low-bandwidth initial load
 const PatientView = lazy(() =>
@@ -180,6 +187,19 @@ export default function App() {
   const [researcherTab, setResearcherTab] = useState<'research' | 'cohorts' | 'export'>('research');
 
   const [activeToolTrigger, setActiveToolTrigger] = useState<string | null>(null);
+
+  // Restore verified session across reloads via HttpOnly refresh cookie (no tokens in localStorage)
+  useEffect(() => {
+    let active = true;
+    void supabaseRefreshSession().then((res) => {
+      if (!active || !res.ok || !res.user) return;
+      handleLoginSuccess(res.user);
+    });
+    return () => {
+      active = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // Ensure pharmacy/lab tab stays strictly valid whenever effective role changes
   useEffect(() => {
@@ -342,6 +362,35 @@ export default function App() {
     const roleTitle = SYSTEM_ROLE_DEFINITIONS[user.role]?.title || user.role;
     setSyncToastMessage(`AUTHENTICATED: Welcome ${user.fullName}. Clearance verified for ${roleTitle}.`);
     setTimeout(() => setSyncToastMessage(null), 4000);
+
+    // Hydrate RLS-filtered records from Supabase PostgreSQL when a live session token exists
+    if (getSupabaseAccessToken()) {
+      void supabaseBootstrapWorkspace().then((boot) => {
+        if (!boot.ok || !boot.data) return;
+        const rawEvents = boot.data.exchangeEvents;
+        if (Array.isArray(rawEvents)) {
+          const mapped: ClinicalSharedEvent[] = rawEvents.map((row) => {
+            const r = row as Record<string, unknown>;
+            const senderRole = String(r.sender_role || 'doctor') as UserRole;
+            const targetRole = String(r.target_role || 'all') as UserRole | 'all';
+            return {
+              id: String(r.id || `evt-${Date.now()}`),
+              timestamp: r.created_at ? new Date(String(r.created_at)).toLocaleString() : 'Synced',
+              senderRole,
+              senderName: SYSTEM_ROLE_DEFINITIONS[senderRole]?.title || senderRole,
+              targetRole,
+              category: (String(r.category || 'secure_message') as ClinicalSharedEvent['category']),
+              title: String(r.title || 'Clinical Event'),
+              patientId: r.patient_id ? String(r.patient_id) : undefined,
+              content: String(r.content || ''),
+              priority: mapDbPriorityToUi(String(r.priority || 'routine')),
+              status: r.acknowledged_at ? 'acknowledged' : 'dispatched',
+            };
+          });
+          saveSharedEvents(mapped);
+        }
+      });
+    }
   };
 
   // Switch user profile: strictly Super Admin only
