@@ -510,7 +510,13 @@ export function attachClinicalSupabaseRoutes(router: express.Router): void {
         await writeClinicalAuditLog(req, "admin_profiles_listed", "profiles", null, {
           count: Array.isArray(rows) ? rows.length : 0,
         });
-        return res.json({ ok: upstream.ok, profiles: upstream.ok ? rows : [] });
+        await writeClinicalAuditLog(req, "workspace_bootstrap_read", "clinical_bundle", null, {
+        patientsReturned: patients.length,
+        labSpecimensReturned: labSpecimens.length,
+        chwVisitsReturned: chwVisits.length,
+      });
+
+      return res.json({ ok: upstream.ok, profiles: upstream.ok ? rows : [] });
       } catch {
         return res.status(502).json({ ok: false, error: "Unable to load profiles." });
       }
@@ -547,6 +553,10 @@ export function attachClinicalSupabaseRoutes(router: express.Router): void {
         if (!rpcRes.ok) {
           return res.status(400).json({ ok: false, error: "Unable to update user role." });
         }
+        await writeClinicalAuditLog(req, "admin_role_updated", "profiles", targetId, {
+          newRole,
+          reason: reason || "Updated by Super Admin",
+        });
         await writeClinicalAuditLog(req, "admin_role_updated", "profiles", targetId, {
           newRole,
           reason: reason || "Updated by Super Admin",
@@ -866,6 +876,9 @@ export function attachClinicalSupabaseRoutes(router: express.Router): void {
           req.supabaseToken!,
           { method: "DELETE" }
         );
+        if (upstream.ok && SENSITIVE_CLINICAL_RESOURCES.has(resource)) {
+          await writeClinicalAuditLog(req, "clinical_record_deleted", resource, req.params.id);
+        }
         if (upstream.ok && SENSITIVE_CLINICAL_RESOURCES.has(resource)) {
           await writeClinicalAuditLog(req, "clinical_record_deleted", resource, req.params.id);
         }

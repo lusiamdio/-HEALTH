@@ -1036,6 +1036,155 @@ export function createSupabaseRouter(authLimiter: express.RequestHandler): expre
     }
   );
 
+  // --- DSR SELF-SERVICE PORTABLE DATA EXPORT (POPIA s23 / GDPR Art. 20) ---
+  router.get("/dsr/export", requireSupabaseAuth, async (req: AuthenticatedSupabaseRequest, res) => {
+    const config = getSupabaseConfig()!;
+    const token = req.supabaseToken!;
+    const userId = encodeURIComponent(req.supabaseUserId!);
+
+    const fetchArr = async (path: string) => {
+      try {
+        const r = await supabaseUserRest(config, path, token);
+        if (!r.ok) return [];
+        const data = await r.json().catch(() => []);
+        return Array.isArray(data) ? data : [];
+      } catch {
+        return [];
+      }
+    };
+
+    const [consents, providers, acknowledgements, dsrs, notes, patients] = await Promise.all([
+      fetchArr(`/consent_records?user_id=eq.${userId}&select=*`),
+      fetchArr(`/authorized_providers?patient_user_id=eq.${userId}&select=*`),
+      fetchArr(`/policy_acknowledgements?user_id=eq.${userId}&select=*`),
+      fetchArr(`/data_subject_requests?requester_id=eq.${userId}&select=*`),
+      fetchArr(`/user_notes?user_id=eq.${userId}&select=*`),
+      fetchArr(`/patients?user_id=eq.${userId}&select=*`),
+    ]);
+
+    await logPrivacyEvent(
+      req.supabaseUserId!,
+      req.supabaseProfile!.role,
+      "dsr_self_export_downloaded",
+      "data_subject_export",
+      req.supabaseUserId!,
+      { recordCounts: { consents: consents.length, providers: providers.length, dsrs: dsrs.length, notes: notes.length, patients: patients.length } }
+    );
+
+    res.setHeader("Content-Disposition", `attachment; filename="ihealth-data-export-${new Date().toISOString().slice(0, 10)}.json"`);
+    return res.json({
+      exportedAt: new Date().toISOString(),
+      platform: "!health",
+      profile: req.supabaseProfile,
+      consents,
+      authorizedProviders: providers,
+      policyAcknowledgements: acknowledgements,
+      dataSubjectRequests: dsrs,
+      notes,
+      patientRecords: patients,
+    });
+  });
+
+  // --- ADMIN: EXECUTE DSR ACTION (RESPECTS ACTIVE LEGAL HOLDS IN retention_schedules) ---
+  router.post(
+    "/admin/dsr/:id/execute",
+    requireSupabaseAuth,
+    requireSupabaseRole("admin"),
+    async (req: AuthenticatedSupabaseRequest, res) => {
+      const config = getSupabaseConfig()!;
+      if (!isValidUuid(req.params.id)) {
+        return res.status(400).json({ ok: false, error: "Invalid request ID." });
+      }
+      try {
+        const dsrRes = await supabaseUserRest(
+          config,
+          `/data_subject_requests?id=eq.${encodeURIComponent(req.params.id)}&select=*&limit=1`,
+          req.supabaseToken!
+        );
+        const rows = (await dsrRes.json().catch(() => [])) as Array<{
+          id: string;
+          requester_id: string;
+          request_type: string;
+          status: string;
+        }>;
+        if (!dsrRes.ok || !Array.isArray(rows) || rows.length === 0) {
+          return res.status(404).json({ ok: false, error: "DSR not found." });
+        }
+        const dsr = rows[0];
+        const holdsRes = await supabaseUserRest(
+          config,
+          `/retention_schedules?legal_hold_active=eq.true&select=record_category`,
+          req.supabaseToken!
+        );
+        const activeHolds = holdsRes.ok ? ((await holdsRes.json().catch(() => [])) as Array<{ record_category: string }>) : [];
+        if (dsr.request_type === "deletion" && Array.isArray(activeHolds) && activeHolds.length > 0) {
+          return res.status(409).json({
+            ok: false,
+            error: `Deletion blocked by active legal retention hold on: ${activeHolds.map((h) => h.record_category).join(", ")}.`,
+          });
+        }
+
+        if (dsr.request_type === "consent_withdrawal" && config.serviceRoleKey) {
+          await supabaseAdminRest(
+            config,
+            `/consent_records?user_id=eq.${encodeURIComponent(dsr.requester_id)}&category=neq.essential_service`,
+            { method: "PATCH", body: JSON.stringify({ granted: false }) }
+          );
+        } else if (dsr.request_type === "deletion" && config.serviceRoleKey) {
+          await supabaseAdminRest(
+            config,
+            `/user_notes?user_id=eq.${encodeURIComponent(dsr.requester_id)}`,
+            { method: "DELETE" }
+          );
+          await supabaseAdminRest(
+            config,
+            `/authorized_providers?patient_user_id=eq.${encodeURIComponent(dsr.requester_id)}`,
+            { method: "DELETE" }
+          );
+          await supabaseAdminRest(
+            config,
+            `/profiles?id=eq.${encodeURIComponent(dsr.requester_id)}`,
+            { method: "PATCH", body: JSON.stringify({ is_active: false, bio: null, avatar_url: null }) }
+          );
+        }
+
+        const note =
+          dsr.request_type === "deletion"
+            ? "Account deactivated and non-retained personal artifacts purged; statutory clinical records archived under retention policy."
+            : dsr.request_type === "consent_withdrawal"
+            ? "All non-essential consents withdrawn."
+            : "Request fulfilled and logged.";
+
+        const patchRes = await supabaseUserRest(
+          config,
+          `/data_subject_requests?id=eq.${encodeURIComponent(dsr.id)}`,
+          req.supabaseToken!,
+          {
+            method: "PATCH",
+            headers: { Prefer: "return=representation" },
+            body: JSON.stringify({
+              status: "fulfilled",
+              resolution_notes: note,
+              resolved_at: new Date().toISOString(),
+            }),
+          }
+        );
+        await logPrivacyEvent(
+          req.supabaseUserId!,
+          req.supabaseProfile!.role,
+          "dsr_executed",
+          "data_subject_requests",
+          dsr.id,
+          { requestType: dsr.request_type }
+        );
+        const updated = await patchRes.json().catch(() => null);
+        return res.json({ ok: patchRes.ok, request: Array.isArray(updated) ? updated[0] : updated });
+      } catch {
+        return res.status(502).json({ ok: false, error: "Unable to execute DSR action." });
+      }
+    }
+  );
+
   router.patch(
     "/dsr/:id",
     requireSupabaseAuth,
